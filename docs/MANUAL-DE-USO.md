@@ -164,7 +164,7 @@ En **Ventas**, pulsa **+ Nueva venta** para desplegar el formulario:
 
 Al guardarse, el stock de cada producto se descuenta automáticamente **del inventario del vendedor**.
 
-**Vendedor:** por defecto vendes desde tu propio inventario. Si eres ADMIN y hay más de un usuario con inventario, el campo **Vender desde el inventario de** te deja elegir de quién descontar; los productos disponibles cambian según el vendedor. Una venta conserva su vendedor al editarla.
+**Vendedor:** por defecto vendes desde tu propio inventario. Si eres ADMIN y hay más de un usuario con inventario, el campo **Vender desde el inventario de** te deja elegir de quién descontar; los productos disponibles cambian según el vendedor. Al editar una venta, ADMIN puede cambiar **Asignar venta a** para que el tendero elegido la vea; el stock se devuelve al inventario anterior y se descuenta del nuevo.
 
 **Envío a domicilio:** escribe la dirección y pulsa **Calcular km desde la dirección** para llenar los kilómetros automáticamente (ver sección 7).
 

@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { DeliveryStatus, PaymentStatus } from '@prisma/client';
 
 import { type OrderWithItems, deleteOrder, deleteOrders, updateDeliveryStatus } from '@/actions/orders';
-import type { InventoryProduct } from '@/actions/products';
+import type { InventoryOwner, InventoryProduct } from '@/actions/products';
 import { PaidByMethod, PaymentsPanel } from '@/components/PaymentsControl';
 import { StatusSelect } from '@/components/StatusSelect';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
@@ -137,12 +137,14 @@ function buildSearchText(order: OrderWithItems): string {
 export function OrdersTable({
   orders,
   products,
+  sellers = [],
   shippingRate,
   showSeller = false,
   canBulkDelete = false,
 }: {
   orders: OrderWithItems[];
   products: InventoryProduct[];
+  sellers?: InventoryOwner[];
   shippingRate: ShippingRate;
   /** Muestra de que inventario salio cada venta (util para el administrador). */
   showSeller?: boolean;
@@ -504,6 +506,7 @@ export function OrdersTable({
                         products={products}
                         shippingRate={shippingRate}
                         order={order}
+                        sellers={sellers}
                         onFinished={() => setEditingOrderId(null)}
                       />
                     </td>

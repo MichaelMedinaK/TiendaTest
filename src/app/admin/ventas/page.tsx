@@ -56,6 +56,7 @@ export default async function SalesPage() {
         <OrdersTable
           orders={ordersResult.data}
           products={productsResult.data}
+          sellers={ownersResult.data}
           shippingRate={shippingRate}
           showSeller={session.role === 'ADMIN'}
           canBulkDelete={session.role === 'ADMIN'}

@@ -53,7 +53,7 @@ interface ParsedOrderItem {
 
 export interface OrderInput {
   reference: string;
-  /** Solo el administrador: vende desde el inventario de ese usuario. Al editar se ignora (la venta conserva su vendedor). */
+  /** Solo el administrador: vendedor cuyo inventario se usa; al editar puede reasignar la venta. */
   sellerId?: string;
   /** Venta de productos (por defecto) o tramite de cobro: solo direccion y monto, siempre a domicilio y sin productos. */
   kind?: OrderKind;
@@ -208,27 +208,50 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
       }
 
       assertOwnsInventory(session, currentOrder.sellerId);
+      const sellerId = await resolveActingOwnerId(session, input.sellerId ?? currentOrder.sellerId);
 
       const agreed = {
         prices: new Map(currentOrder.items.map((item) => [item.productId, item.unitPrice])),
         costs: new Map(currentOrder.items.map((item) => [item.productId, item.unitCost])),
       };
-      const { orderItems, total } = await buildOrderItems(transaction, orderData.items, currentOrder.sellerId, agreed);
+      const { orderItems, total } = await buildOrderItems(transaction, orderData.items, sellerId, agreed);
 
-      await syncStock(transaction, {
-        sellerId: currentOrder.sellerId,
-        userId: session.userId,
-        orderId,
-        previous: holdsStock(currentOrder.deliveryStatus) ? currentOrder.items : [],
-        next: holdsStock(orderData.fields.deliveryStatus) ? orderItems : [],
-        returnReason: 'Venta editada: se devuelve lo que ya no se vende',
-        saleReason: 'Venta editada',
-      });
+      if (sellerId === currentOrder.sellerId) {
+        await syncStock(transaction, {
+          sellerId,
+          userId: session.userId,
+          orderId,
+          previous: holdsStock(currentOrder.deliveryStatus) ? currentOrder.items : [],
+          next: holdsStock(orderData.fields.deliveryStatus) ? orderItems : [],
+          returnReason: 'Venta editada: se devuelve lo que ya no se vende',
+          saleReason: 'Venta editada',
+        });
+      } else {
+        await syncStock(transaction, {
+          sellerId: currentOrder.sellerId,
+          userId: session.userId,
+          orderId,
+          previous: holdsStock(currentOrder.deliveryStatus) ? currentOrder.items : [],
+          next: [],
+          returnReason: 'Venta reasignada a otro vendedor',
+          saleReason: 'Venta reasignada a otro vendedor',
+        });
+        await syncStock(transaction, {
+          sellerId,
+          userId: session.userId,
+          orderId,
+          previous: [],
+          next: holdsStock(orderData.fields.deliveryStatus) ? orderItems : [],
+          returnReason: 'Venta reasignada a otro vendedor',
+          saleReason: 'Venta recibida de otro vendedor',
+        });
+      }
 
       await transaction.order.update({
         where: { id: orderId },
         data: {
           ...orderData.fields,
+          sellerId,
           deliveredAt: deliveryTimestamp(orderData.fields.deliveryStatus, currentOrder.deliveryStatus),
           total: withCharges(total, orderData.fields),
           items: { deleteMany: {}, create: orderItems },

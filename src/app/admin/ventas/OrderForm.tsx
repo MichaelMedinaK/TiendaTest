@@ -44,7 +44,7 @@ interface OrderFormProps {
   shippingRate: ShippingRate;
   /** Si se recibe, el formulario edita esa venta; si no, registra una nueva. */
   order?: OrderWithItems;
-  /** Al registrar: usuarios desde cuyo inventario se puede vender (el selector aparece si hay mas de uno). */
+  /** Usuarios a los que el administrador puede asignar la venta (el selector aparece si hay mas de uno). */
   sellers?: InventoryOwner[];
   /** Al registrar: vendedor inicial (el usuario en sesion). */
   currentUserId?: string;
@@ -106,7 +106,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
   const router = useRouter();
   const toast = useFeedback();
   const isEditing = Boolean(order);
-  // La venta usa solo el inventario de su vendedor; al editar el vendedor no cambia.
+  // La venta usa solo el inventario del vendedor asignado.
   const [sellerId, setSellerId] = useState(order?.sellerId ?? currentUserId ?? '');
   const sellerProducts = useMemo(
     () => (sellerId ? products.filter((product) => product.ownerId === sellerId) : products),
@@ -137,9 +137,11 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
   const reservedByProduct = useMemo(
     () =>
       new Map(
-        order && order.deliveryStatus !== 'CANCELLED' ? order.items.map((item) => [item.productId, item.quantity]) : [],
+        order && sellerId === order.sellerId && order.deliveryStatus !== 'CANCELLED'
+          ? order.items.map((item) => [item.productId, item.quantity])
+          : [],
       ),
-    [order],
+    [order, sellerId],
   );
 
   // Al editar, un producto que la venta ya tenia conserva el precio con el que se vendio (hasta que se cambie a mano).
@@ -195,7 +197,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
 
     const input = {
       reference: String(formData.get('reference') ?? ''),
-      sellerId: isEditing ? undefined : sellerId,
+      sellerId,
       kind,
       deliveryMethod: isErrand ? ('DELIVERY' as const) : deliveryMethod,
       address: String(formData.get('address') ?? ''),
@@ -278,10 +280,10 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        {!isEditing && sellers.length > 1 && (
+        {sellers.length > 1 && (
           <div className="sm:col-span-2">
             <label className={LABEL_CLASS} htmlFor="sellerId">
-              Vender desde el inventario de
+              {isEditing ? 'Asignar venta a' : 'Vender desde el inventario de'}
             </label>
             <select
               id="sellerId"
