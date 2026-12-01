@@ -33,6 +33,8 @@ import {
 
 const SALES_ROUTE = '/admin/ventas';
 const MAX_BULK_DELETE = 200;
+// Editar una venta hace varias consultas secuenciales; con la latencia de Supabase el limite de 5 s no alcanza.
+const ORDER_TRANSACTION_TIMEOUT_MS = 20_000;
 const INVENTORY_ROUTE = '/admin/inventario';
 const DASHBOARD_ROUTE = '/admin/dashboard';
 const REPORT_ROUTE = '/admin/reporte';
@@ -196,6 +198,8 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
     trace.setBusinessId(orderId);
 
     const orderData = parseOrderInput(input, await getShippingRate());
+    // Se valida fuera de la transaccion: usa otra conexion y consumiria el tiempo de la transaccion abierta.
+    const requestedSellerId = input.sellerId ? await resolveActingOwnerId(session, input.sellerId) : undefined;
 
     const updatedOrder = await prisma.$transaction(async (transaction) => {
       const currentOrder = await transaction.order.findUnique({
@@ -208,7 +212,7 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
       }
 
       assertOwnsInventory(session, currentOrder.sellerId);
-      const sellerId = await resolveActingOwnerId(session, input.sellerId ?? currentOrder.sellerId);
+      const sellerId = requestedSellerId ?? currentOrder.sellerId;
 
       const agreed = {
         prices: new Map(currentOrder.items.map((item) => [item.productId, item.unitPrice])),
@@ -261,7 +265,7 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
       await refreshPaymentStatus(transaction, orderId);
 
       return transaction.order.findUniqueOrThrow({ where: { id: orderId }, include: ORDER_WITH_ITEMS });
-    });
+    }, { timeout: ORDER_TRANSACTION_TIMEOUT_MS });
 
     trace.addStep(`venta-editada:total=${updatedOrder.total}`);
 
