@@ -14,5 +14,6 @@ export async function getShippingRate(): Promise<ShippingRate> {
   return {
     ratePerKm: settings.DELIVERY_RATE_PER_KM.value,
     minPrice: settings.DELIVERY_MIN_PRICE.value,
+    slotMinutes: settings.DELIVERY_SLOT_MINUTES.value,
   };
 }

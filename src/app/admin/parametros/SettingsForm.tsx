@@ -17,6 +17,8 @@ export interface SettingField {
   label: string;
   description: string;
   defaultValue: number;
+  integer: boolean;
+  max: number | null;
   value: number;
   source: SettingSource;
   updatedAt: string | null;
@@ -46,6 +48,7 @@ export function SettingsForm({ fields }: { fields: SettingField[] }) {
   const previewRate = {
     ratePerKm: Number(values.DELIVERY_RATE_PER_KM) || 0,
     minPrice: Number(values.DELIVERY_MIN_PRICE) || 0,
+    slotMinutes: Number(values.DELIVERY_SLOT_MINUTES) || 0,
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -73,7 +76,8 @@ export function SettingsForm({ fields }: { fields: SettingField[] }) {
       <div>
         <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Delivery</h2>
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          Precio del envio = kilometros x tarifa, redondeado hacia arriba y nunca por debajo del minimo.
+          Precio del envio = kilometros x tarifa, redondeado hacia arriba y nunca por debajo del minimo. La ventana de
+          entrega es el rango horario que se arma al elegir la hora de una venta.
         </p>
       </div>
 
@@ -88,8 +92,9 @@ export function SettingsForm({ fields }: { fields: SettingField[] }) {
               name={field.key}
               type="number"
               inputMode="decimal"
-              min="0.01"
-              step="0.01"
+              min={field.integer ? 1 : '0.01'}
+              max={field.max ?? undefined}
+              step={field.integer ? 1 : '0.01'}
               required
               value={values[field.key]}
               onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}

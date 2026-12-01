@@ -4,7 +4,7 @@ import { LOGIN_ROUTE } from '@/lib/constants';
 import { formatDateTime } from '@/lib/format';
 import { ROLE_HOME_ROUTE } from '@/lib/permissions';
 import { getCurrentSession } from '@/lib/session';
-import { readSettings, SETTING_DEFINITIONS, SETTING_KEYS } from '@/lib/settings';
+import { getSettingDefinition, readSettings, SETTING_KEYS } from '@/lib/settings';
 
 import { type SettingField, SettingsForm } from './SettingsForm';
 
@@ -25,9 +25,11 @@ export default async function SettingsPage() {
   const settings = await readSettings();
   const fields: SettingField[] = SETTING_KEYS.map((key) => ({
     key,
-    label: SETTING_DEFINITIONS[key].label,
-    description: SETTING_DEFINITIONS[key].description,
-    defaultValue: SETTING_DEFINITIONS[key].defaultValue,
+    label: getSettingDefinition(key).label,
+    description: getSettingDefinition(key).description,
+    defaultValue: getSettingDefinition(key).defaultValue,
+    integer: getSettingDefinition(key).integer ?? false,
+    max: getSettingDefinition(key).max ?? null,
     value: settings[key].value,
     source: settings[key].source,
     updatedAt: settings[key].updatedAt ? formatDateTime(settings[key].updatedAt) : null,

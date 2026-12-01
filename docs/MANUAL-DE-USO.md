@@ -166,6 +166,8 @@ Al guardarse, el stock de cada producto se descuenta automáticamente **del inve
 
 **Vendedor:** por defecto vendes desde tu propio inventario. Si eres ADMIN y hay más de un usuario con inventario, el campo **Vender desde el inventario de** te deja elegir de quién descontar; los productos disponibles cambian según el vendedor. Al editar una venta, ADMIN puede cambiar **Asignar venta a** para que el tendero elegido la vea; el stock se devuelve al inventario anterior y se descuenta del nuevo.
 
+**Horario de entrega:** el campo **Hora** acepta cualquier hora del día (de 00:00 a 23:59). Al elegirla, la entrega queda en una ventana que empieza en esa hora y dura los minutos definidos en **Parámetros** (30 por defecto): con 19:00 se muestra de 19:00 a 19:30. Es opcional.
+
 **Envío a domicilio:** escribe la dirección y pulsa **Calcular km desde la dirección** para llenar los kilómetros automáticamente (ver sección 7).
 
 **Sobre los precios:** cada línea toma sola el **precio de venta** que el producto tiene en el catálogo, así que no hay que escribirlo. Si en esa venta quieres cobrar otro valor, pulsa **Cambiar precio** sobre la línea y escríbelo (**Usar el del catálogo** lo devuelve al automático). El precio cobrado queda congelado en la venta: cambiarlo después en el catálogo no altera las ventas ya registradas (salvo las pendientes que aún tenían el precio anterior, que se recalculan).

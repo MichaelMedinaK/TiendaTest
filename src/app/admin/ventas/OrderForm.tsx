@@ -62,10 +62,6 @@ const QUICK_DATES = [
   { label: 'Manana', offset: 1 },
 ];
 
-const SCHEDULE_TIMES = ['19:00', '19:30', '20:00', '20:30'];
-
-/** Duracion por defecto de la ventana de entrega: la hora "hasta" sale 30 minutos despues de la "desde". */
-const DEFAULT_SLOT_MINUTES = 30;
 const LAST_MINUTE_OF_DAY = 23 * 60 + 59;
 
 /** Suma minutos a una hora "HH:MM" sin pasar de medianoche (el rango horario es de un mismo dia). */
@@ -166,14 +162,11 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
     setLines((currentLines) => currentLines.filter((_, lineIndex) => lineIndex !== index));
   };
 
-  // Al elegir la hora, la ventana de entrega dura DEFAULT_SLOT_MINUTES; sin hora, se limpia el rango.
+  // Al elegir la hora (cualquiera del dia), la ventana de entrega dura lo que indique el parametro; sin hora, se limpia el rango.
   const handleScheduledFromChange = (nextFrom: string) => {
     setScheduledFrom(nextFrom);
-    setScheduledTo(addMinutesToTime(nextFrom, DEFAULT_SLOT_MINUTES) ?? '');
+    setScheduledTo(addMinutesToTime(nextFrom, shippingRate.slotMinutes) ?? '');
   };
-
-  // Al editar, una hora ya guardada que no este en la lista se conserva como opcion.
-  const timeOptions = scheduledFrom && !SCHEDULE_TIMES.includes(scheduledFrom) ? [...SCHEDULE_TIMES, scheduledFrom] : SCHEDULE_TIMES;
 
   const handleQuoteDistance = () => {
     startQuoting(async () => {
@@ -203,7 +196,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
       address: String(formData.get('address') ?? ''),
       scheduledDate: String(formData.get('scheduledDate') ?? ''),
       scheduledFrom: String(formData.get('scheduledFrom') ?? ''),
-      scheduledTo: String(formData.get('scheduledTo') ?? ''),
+      scheduledTo,
       distanceKm,
       extraAmount: isErrand ? extraAmount : '',
       paymentMethod: formData.get('paymentMethod') as PaymentMethod,
@@ -462,21 +455,19 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
           <label className={LABEL_CLASS} htmlFor="scheduledFrom">
             Hora
           </label>
-          <select
+          <input
             id="scheduledFrom"
             name="scheduledFrom"
+            type="time"
             value={scheduledFrom}
             onChange={(event) => handleScheduledFromChange(event.target.value)}
             className={INPUT_CLASS}
-          >
-            <option value="">Sin hora</option>
-            {timeOptions.map((time) => (
-              <option key={time} value={time}>
-                {time}
-              </option>
-            ))}
-          </select>
-          {scheduledTo && <p className="mt-1 text-xs text-slate-500">Ventana de {scheduledFrom} a {scheduledTo}</p>}
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            {scheduledTo
+              ? `Ventana de ${scheduledFrom} a ${scheduledTo}`
+              : `Opcional. Si eliges una hora, la entrega queda en una ventana de ${shippingRate.slotMinutes} min`}
+          </p>
         </div>
 
         <div>

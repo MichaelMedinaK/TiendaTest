@@ -5,6 +5,8 @@ export interface ShippingRate {
   ratePerKm: number;
   /** Precio minimo del envio. */
   minPrice: number;
+  /** Duracion en minutos de la ventana de entrega que se arma al elegir la hora (no interviene en el precio). */
+  slotMinutes: number;
 }
 
 /**

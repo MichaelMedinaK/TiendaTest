@@ -4,6 +4,15 @@ import { Prisma } from '@prisma/client';
 
 import { prisma } from './prisma';
 
+export interface SettingDefinition {
+  label: string;
+  description: string;
+  defaultValue: number;
+  /** Solo acepta enteros (por ejemplo, minutos). */
+  integer?: boolean;
+  max?: number;
+}
+
 /** Parametros editables desde el panel. Cada clave coincide con la variable de entorno que la respalda. */
 export const SETTING_DEFINITIONS = {
   DELIVERY_MIN_PRICE: {
@@ -16,9 +25,20 @@ export const SETTING_DEFINITIONS = {
     description: 'El envio se calcula como kilometros x esta tarifa, redondeado hacia arriba.',
     defaultValue: 1.7,
   },
-} as const;
+  DELIVERY_SLOT_MINUTES: {
+    label: 'Duracion de la ventana de entrega (minutos)',
+    description: 'Al elegir la hora de una venta, la entrega queda de esa hora hasta sumarle estos minutos.',
+    defaultValue: 30,
+    integer: true,
+    max: 720,
+  },
+} satisfies Record<string, SettingDefinition>;
 
 export type SettingKey = keyof typeof SETTING_DEFINITIONS;
+
+export function getSettingDefinition(key: SettingKey): SettingDefinition {
+  return SETTING_DEFINITIONS[key];
+}
 
 /** De donde sale el valor vigente: guardado en el panel, variable de entorno o valor por defecto del codigo. */
 export type SettingSource = 'panel' | 'env' | 'default';

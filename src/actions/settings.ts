@@ -8,8 +8,8 @@ import { ServiceUnavailableError, ValidationError } from '@/lib/errors';
 import { roundToCents } from '@/lib/payments-view';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/session';
-import { isMissingSettingsTable, isSettingKey, SETTING_DEFINITIONS } from '@/lib/settings';
-import { requirePositiveNumber } from '@/lib/validation';
+import { getSettingDefinition, isMissingSettingsTable, isSettingKey } from '@/lib/settings';
+import { requirePositiveInteger, requirePositiveNumber } from '@/lib/validation';
 
 // Vistas que muestran o usan la tarifa del delivery.
 const SETTINGS_VIEWS = ['/admin/parametros', '/admin/ventas', '/admin/dashboard', '/admin/cotizar-envio'];
@@ -23,7 +23,15 @@ export async function updateSetting(key: string, value: string | number): Promis
       throw new ValidationError(`El parametro "${key}" no existe`);
     }
 
-    const parsedValue = roundToCents(requirePositiveNumber(value, SETTING_DEFINITIONS[key].label.toLowerCase()));
+    const definition = getSettingDefinition(key);
+    const label = definition.label.toLowerCase();
+    const parsedValue = definition.integer
+      ? requirePositiveInteger(value, label)
+      : roundToCents(requirePositiveNumber(value, label));
+
+    if (definition.max !== undefined && parsedValue > definition.max) {
+      throw new ValidationError(`El campo "${label}" no puede superar ${definition.max}`);
+    }
     trace.setBusinessId(key);
 
     try {
