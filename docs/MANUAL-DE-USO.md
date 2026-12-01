@@ -178,6 +178,15 @@ Al guardarse, el stock de cada producto se descuenta automáticamente **del inve
 
 En la fila de la venta pulsa **Editar**, cambia cualquier dato o los productos y pulsa **Guardar cambios**. El stock se ajusta solo por la diferencia (se devuelve lo que ya no se vende y se descuenta lo nuevo) y queda en el historial. Si falta stock, la edición se registra igual y el stock queda en negativo.
 
+### Filtrar por fecha, estadísticas e informe
+
+En **Historial de ventas**, los campos **Desde** y **Hasta** (junto a Hoy / Semana / Mes) filtran la tabla por el día en que se registró cada venta. Con un rango elegido:
+
+- El resumen (**Efectivo recibido** y **Deliverys acumulados**) pasa a calcularse sobre ese rango: el efectivo según el día del cobro y los envíos según el día de entrega, aunque la venta se haya registrado antes.
+- **Descargar Excel** baja solo las ventas del rango y el archivo se llama `ventas-AAAA-MM-DD_a_AAAA-MM-DD.xlsx`.
+
+Si eliges una sola fecha, el rango es ese día. **Limpiar** o cualquiera de los botones Hoy / Semana / Mes quitan el rango. La búsqueda y los filtros de Pago y Envío se combinan con las fechas.
+
 ### Eliminar una venta
 
 En la fila de la venta pulsa **Eliminar** y confirma. La venta se borra y sus unidades vuelven al inventario.

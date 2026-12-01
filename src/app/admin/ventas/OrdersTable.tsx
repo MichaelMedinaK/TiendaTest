@@ -19,6 +19,7 @@ import {
   formatProductLabel,
   formatSchedule,
   formatUserLabel,
+  toStoreDay,
 } from '@/lib/format';
 import {
   DELIVERY_METHOD_LABELS,
@@ -28,7 +29,7 @@ import {
 } from '@/lib/labels';
 import { downloadOrdersExcel } from '@/lib/orders-export';
 import { getBalance, getPaidAmount } from '@/lib/payments-view';
-import { DEFAULT_SUMMARY_PERIOD, type SummaryPeriod, buildPeriodSummary } from '@/lib/period-summary';
+import { DEFAULT_SUMMARY_PERIOD, type SummaryPeriod, buildPeriodSummary, getPeriodRange } from '@/lib/period-summary';
 import type { ShippingRate } from '@/lib/shipping';
 
 import { OrderForm } from './OrderForm';
@@ -159,6 +160,9 @@ export function OrdersTable({
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>(ALL);
   const [deliveryFilter, setDeliveryFilter] = useState<DeliveryFilter>(ALL);
   const [summaryPeriod, setSummaryPeriod] = useState<SummaryPeriod>(DEFAULT_SUMMARY_PERIOD);
+  // Rango propio AAAA-MM-DD (ambos vacios si no hay): filtra la tabla y el Excel por dia de la venta, y fija el periodo del resumen.
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDeleting, startDeleting] = useTransition();
   const columnCount = canBulkDelete ? COLUMN_COUNT + 1 : COLUMN_COUNT;
@@ -175,13 +179,31 @@ export function OrdersTable({
   }
 
   const normalizedSearch = normalizeText(searchText.trim());
-  const visibleOrders = orders.filter(
+  // El resumen no recorta por la fecha de la venta: cuenta cobros y envios del rango aunque la venta sea anterior.
+  const summaryOrders = orders.filter(
     (order) =>
       (paymentFilter === ALL || order.paymentStatus === paymentFilter) &&
       (deliveryFilter === ALL || order.deliveryStatus === deliveryFilter) &&
       (normalizedSearch === '' || buildSearchText(order).includes(normalizedSearch)),
   );
+  const dateRange = dateFrom !== '' && dateTo !== '' ? { from: dateFrom, to: dateTo } : null;
+  const visibleOrders = dateRange
+    ? summaryOrders.filter((order) => {
+        const day = toStoreDay(new Date(order.createdAt));
+        return day >= dateRange.from && day <= dateRange.to;
+      })
+    : summaryOrders;
   const isFiltered = paymentFilter !== ALL || deliveryFilter !== ALL || normalizedSearch !== '';
+
+  const handleDateRangeChange = (from: string, to: string) => {
+    setDateFrom(from);
+    setDateTo(to);
+  };
+
+  const handlePeriodChange = (period: SummaryPeriod) => {
+    setSummaryPeriod(period);
+    handleDateRangeChange('', '');
+  };
   // Solo cuentan las seleccionadas que siguen a la vista: lo que un filtro oculta nunca se elimina sin querer.
   const selectedOrders = visibleOrders.filter((order) => selectedIds.has(order.id));
   const areAllVisibleSelected = visibleOrders.length > 0 && selectedOrders.length === visibleOrders.length;
@@ -229,9 +251,12 @@ export function OrdersTable({
   return (
     <div className="space-y-3">
       <PeriodSummary
-        period={summaryPeriod}
-        onPeriodChange={setSummaryPeriod}
-        summary={buildPeriodSummary(visibleOrders, summaryPeriod)}
+        period={dateRange ? null : summaryPeriod}
+        onPeriodChange={handlePeriodChange}
+        dateFrom={dateFrom}
+        dateTo={dateTo}
+        onDateRangeChange={handleDateRangeChange}
+        summary={buildPeriodSummary(summaryOrders, dateRange ?? getPeriodRange(summaryPeriod))}
         isFiltered={isFiltered}
       />
 
@@ -283,7 +308,7 @@ export function OrdersTable({
             {visibleOrders.length} de {orders.length}
           </p>
 
-          <ExportOrdersButton orders={visibleOrders} includeSeller={showSeller} />
+          <ExportOrdersButton orders={visibleOrders} includeSeller={showSeller} range={dateRange} />
         </div>
       </div>
 
@@ -521,7 +546,15 @@ export function OrdersTable({
   );
 }
 
-function ExportOrdersButton({ orders, includeSeller }: { orders: OrderWithItems[]; includeSeller: boolean }) {
+function ExportOrdersButton({
+  orders,
+  includeSeller,
+  range,
+}: {
+  orders: OrderWithItems[];
+  includeSeller: boolean;
+  range: { from: string; to: string } | null;
+}) {
   const feedback = useFeedback();
   const [isExporting, setIsExporting] = useState(false);
 
@@ -529,7 +562,7 @@ function ExportOrdersButton({ orders, includeSeller }: { orders: OrderWithItems[
     setIsExporting(true);
 
     try {
-      await downloadOrdersExcel(orders, { includeSeller });
+      await downloadOrdersExcel(orders, { includeSeller, range });
     } catch (error) {
       console.error('No se pudo generar el Excel de ventas', error);
       feedback.error('No se pudo generar el Excel. Intenta de nuevo.');

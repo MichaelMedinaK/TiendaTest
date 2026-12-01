@@ -105,7 +105,10 @@ function buildItemColumns(includeSeller: boolean): Column<ItemRow>[] {
 }
 
 /** Descarga un .xlsx con las ventas recibidas: hoja "Ventas" (una fila por venta) y "Productos" (una por linea). */
-export async function downloadOrdersExcel(orders: OrderWithItems[], { includeSeller }: { includeSeller: boolean }) {
+export async function downloadOrdersExcel(
+  orders: OrderWithItems[],
+  { includeSeller, range }: { includeSeller: boolean; range?: { from: string; to: string } | null },
+) {
   // Carga diferida: la libreria solo se descarga al exportar.
   const { default: writeXlsxFile, getSheetData } = await import('write-excel-file/universal');
 
@@ -121,7 +124,9 @@ export async function downloadOrdersExcel(orders: OrderWithItems[], { includeSel
   const url = URL.createObjectURL(new Blob([blob], { type: XLSX_MIME }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `ventas-${getStoreDayKey()}.xlsx`;
+  link.download = range
+    ? `ventas-${range.from}${range.from === range.to ? '' : `_a_${range.to}`}.xlsx`
+    : `ventas-${getStoreDayKey()}.xlsx`;
   document.body.appendChild(link);
   link.click();
   link.remove();

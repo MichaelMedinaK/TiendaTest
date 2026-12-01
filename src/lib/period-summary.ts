@@ -13,9 +13,18 @@ export type SummaryPeriod = keyof typeof SUMMARY_PERIODS;
 
 export const DEFAULT_SUMMARY_PERIOD: SummaryPeriod = 'hoy';
 
+/** Dias AAAA-MM-DD (hora de la tienda), inclusive. */
+export interface DayRange {
+  from: string;
+  to: string;
+}
+
+export function getPeriodRange(period: SummaryPeriod): DayRange {
+  return { from: SUMMARY_PERIODS[period].from(), to: getStoreDayKey() };
+}
+
 export interface PeriodSummaryData {
-  /** Dias AAAA-MM-DD (hora de la tienda), inclusive. */
-  range: { from: string; to: string };
+  range: DayRange;
   cashReceived: number;
   shippingTotal: number;
   shippingCount: number;
@@ -29,8 +38,7 @@ function getDeliveryDay(order: OrderWithItems): string {
 }
 
 /** Efectivo recibido (por dia del cobro) y deliverys acumulados (por dia de entrega) de las ventas dadas. */
-export function buildPeriodSummary(orders: OrderWithItems[], period: SummaryPeriod): PeriodSummaryData {
-  const range = { from: SUMMARY_PERIODS[period].from(), to: getStoreDayKey() };
+export function buildPeriodSummary(orders: OrderWithItems[], range: DayRange): PeriodSummaryData {
   const isInPeriod = (day: string) => day >= range.from && day <= range.to;
 
   const cashPayments = orders
