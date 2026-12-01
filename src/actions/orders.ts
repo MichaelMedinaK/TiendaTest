@@ -11,6 +11,7 @@ import { OPEN_DELIVERY_STATUSES } from '@/lib/constants';
 import { calculateShippingPrice, type ShippingRate } from '@/lib/shipping';
 import { getShippingRate } from '@/lib/shipping-rate';
 import { OrderNotFoundError, ValidationError } from '@/lib/errors';
+import { resolveCatalogOwnerId, visibleInCatalog } from '@/lib/catalog-scope';
 import { applyStockChange } from '@/lib/inventory-movements';
 import { effectiveCostPrice, effectiveSalePrice } from '@/lib/inventory-prices';
 import { assertOwnsInventory, resolveActingOwnerId, resolveOwnerFilter } from '@/lib/inventory-scope';
@@ -533,8 +534,9 @@ async function buildOrderItems(
 ) {
   // Se puede vender un producto del catalogo que aun no esta en el inventario: se crea con stock 0.
   const requestedIds = [...new Set(requestedItems.map((item) => item.productId))];
+  const catalogOwnerId = await resolveCatalogOwnerId(transaction, sellerId);
   const activeProducts = await transaction.product.findMany({
-    where: { id: { in: requestedIds }, isActive: true },
+    where: { id: { in: requestedIds }, isActive: true, ...visibleInCatalog(catalogOwnerId) },
     select: { id: true },
   });
   await transaction.inventoryItem.createMany({

@@ -77,12 +77,15 @@ model User {
   chatSent           ChatMessage[]       @relation("ChatSent")
   chatReceived       ChatMessage[]       @relation("ChatReceived")
   settingsUpdated    Setting[]           @relation("SettingUpdatedBy")
+  // Productos del catalogo asignados a este tendero (solo el y sus revendedores los ven).
+  catalogProducts    Product[]           @relation("CatalogOwner")
 
   @@index([supplierId])
   @@map("users")
 }
 
-// Catalogo general de productos: lo administra el ADMIN y es comun a todos los vendedores.
+// Catalogo de productos: lo administra el ADMIN. Con ownerId vacio el producto es general (lo ven todos los
+// vendedores); con ownerId pertenece al catalogo de ese tendero y solo lo ven el, sus revendedores y el ADMIN.
 // El precio real (costo) y el precio de venta del catalogo son los de referencia; cada inventario puede
 // tener los suyos (ver InventoryItem).
 model Product {
@@ -92,10 +95,13 @@ model Product {
   costPrice      Float           @default(0)
   price          Float           @default(0)
   isActive       Boolean         @default(true)
+  ownerId        String?
   createdAt      DateTime        @default(now())
+  owner          User?           @relation("CatalogOwner", fields: [ownerId], references: [id])
   inventoryItems InventoryItem[]
   orderItems     OrderItem[]
 
+  @@index([ownerId])
   @@map("products")
 }
 

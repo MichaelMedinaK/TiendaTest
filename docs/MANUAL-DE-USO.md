@@ -113,11 +113,11 @@ En la columna **Acceso**, el botón **Desactivar** / **Activar** corta o restitu
 
 ## 5. Catálogo e inventario
 
-Los productos son **generales**: el administrador los crea una sola vez en el **Catálogo** con su nombre, SKU, **precio real** (costo) y **precio de venta**. Solo el administrador define y cambia esos precios. Cada vendedor **agrega a su propio inventario** los productos que maneja, eligiendo solo el producto y su stock: los precios son siempre los del catálogo. El mismo producto puede tener cantidades distintas en cada inventario.
+Los productos se crean en el **Catálogo** con su nombre, SKU, **precio real** (costo) y **precio de venta**: pueden ser **generales** (los ven todos los vendedores) o de **un tendero** (solo lo ven él y sus revendedores). Solo el administrador crea productos y define y cambia esos precios. Cada vendedor **agrega a su propio inventario** los productos que maneja y que ve en su catálogo, eligiendo solo el producto y su stock: los precios de referencia son los del catálogo. El mismo producto puede tener cantidades distintas en cada inventario.
 
 ### Catálogo (solo ADMIN)
 
-En **Catálogo**, **+ Nuevo producto** crea el producto para todos, con sus dos precios. Se puede editar nombre, SKU y precios. Al cambiar el precio de venta, las ventas aún pendientes que tenían el precio anterior se recalculan; las ya cerradas no cambian, ni tampoco el precio real que ya quedó registrado en ventas anteriores. Solo se puede eliminar un producto si no está en ningún inventario ni en ventas.
+En **Catálogo**, **+ Nuevo producto** crea el producto con sus dos precios. El campo **Catálogo de** define quién lo ve: **Todos los vendedores (general)** o un tendero en particular. Un producto asignado a un tendero solo lo ven (y lo pueden vender) ese tendero, sus revendedores y el administrador; los demás tenderos no lo ven. Cada tendero nuevo parte sin productos propios, y solo ve los generales. En la tabla puedes filtrar por **Catálogo de**. Se puede editar nombre, SKU, precios y a quién pertenece; reasignar un producto a un tendero solo es posible si nadie más (fuera de ese tendero y sus revendedores) lo tiene en su inventario. Al cambiar el precio de venta, las ventas aún pendientes que tenían el precio anterior se recalculan; las ya cerradas no cambian, ni tampoco el precio real que ya quedó registrado en ventas anteriores. Solo se puede eliminar un producto si no está en ningún inventario ni en ventas. El SKU es único en toda la tienda: dos tenderos no pueden usar el mismo.
 
 ### Ver el inventario de otro usuario (ADMIN)
 

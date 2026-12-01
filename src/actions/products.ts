@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
+import { catalogOwnerIdOf, resolveCatalogOwnerId, visibleInCatalog } from '@/lib/catalog-scope';
 import {
   InsufficientStockError,
   InventoryItemNotFoundError,
@@ -145,20 +146,27 @@ export async function getSellableProducts(owner?: string): Promise<ActionResult<
       prisma.product.findMany({ where: { isActive: true } }),
       prisma.user.findMany({
         where: { isActive: true, role: { in: INVENTORY_ROLES }, ...(ownerFilter.ownerId ? { id: ownerFilter.ownerId } : {}) },
-        select: { id: true },
+        select: { id: true, role: true, supplierId: true },
       }),
     ]);
 
     const products = items.map(toInventoryProduct);
     const owned = new Set(items.map((item) => `${item.ownerId}:${item.productId}`));
 
-    for (const { id: ownerId } of owners) {
+    for (const owner of owners) {
+      // Cada usuario solo ve del catalogo los productos generales y los de su tendero.
+      const catalogOwnerId = catalogOwnerIdOf(owner);
+
       for (const product of catalog) {
-        if (!owned.has(`${ownerId}:${product.id}`)) {
+        if (product.ownerId !== null && product.ownerId !== catalogOwnerId) {
+          continue;
+        }
+
+        if (!owned.has(`${owner.id}:${product.id}`)) {
           products.push({
             id: product.id,
             inventoryItemId: '',
-            ownerId,
+            ownerId: owner.id,
             name: product.name,
             sku: product.sku,
             costPrice: product.costPrice,
@@ -195,9 +203,10 @@ export async function getAvailableCatalog(owner?: string): Promise<ActionResult<
   return executeAction('products.getAvailableCatalog', async () => {
     const session = await requireRole(...INVENTORY_ROLES);
     const ownerId = await resolveActingOwnerId(session, owner);
+    const catalogOwnerId = await resolveCatalogOwnerId(prisma, ownerId);
 
     return prisma.product.findMany({
-      where: { isActive: true, inventoryItems: { none: { ownerId } } },
+      where: { isActive: true, inventoryItems: { none: { ownerId } }, ...visibleInCatalog(catalogOwnerId) },
       orderBy: { name: 'asc' },
       select: { id: true, name: true, sku: true },
     });
@@ -217,8 +226,9 @@ export async function addToInventory(input: AddToInventoryInput): Promise<Action
 
     const createdItem = await prisma.$transaction(async (transaction) => {
       const product = await transaction.product.findUnique({ where: { id: productId } });
+      const catalogOwnerId = await resolveCatalogOwnerId(transaction, ownerId);
 
-      if (!product || !product.isActive) {
+      if (!product || !product.isActive || (product.ownerId !== null && product.ownerId !== catalogOwnerId)) {
         throw new ProductNotFoundError(productId);
       }
 

@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
+import { catalogOwnerIdOf, visibleInCatalog } from '@/lib/catalog-scope';
 import { ForbiddenError, InsufficientStockError, InventoryItemNotFoundError, UserNotFoundError, ValidationError } from '@/lib/errors';
 import { formatUserLabel } from '@/lib/format';
 import { applyStockChange } from '@/lib/inventory-movements';
@@ -132,6 +133,14 @@ export async function transferStock(input: TransferInput): Promise<ActionResult<
     }
 
     const result = await prisma.$transaction(async (transaction) => {
+      const catalogProduct = await transaction.product.findFirst({
+        where: { id: productId, ...visibleInCatalog(catalogOwnerIdOf(recipient)) },
+        select: { id: true },
+      });
+
+      if (!catalogProduct) {
+        throw new ValidationError('Ese producto no esta en el catalogo del destinatario');
+      }
       const senderItem = await transaction.inventoryItem.findUnique({
         where: { ownerId_productId: { ownerId: sender.id, productId } },
         include: { product: { select: { name: true } } },

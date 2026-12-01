@@ -7,6 +7,7 @@ import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
 import { ForbiddenError, InventoryItemNotFoundError, ProductNotFoundError, UserNotFoundError } from '@/lib/errors';
 import { assertOwnsInventory } from '@/lib/inventory-scope';
+import { catalogOwnerIdOf, visibleInCatalog } from '@/lib/catalog-scope';
 import { effectiveSalePrice } from '@/lib/inventory-prices';
 import { INVENTORY_ROLES } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
@@ -139,12 +140,15 @@ export async function setResellerCost(
     const session = await requireRole(...INVENTORY_ROLES);
     trace.setBusinessId(resellerId);
 
-    await requireSupplierAccess(session, resellerId);
+    const reseller = await requireSupplierAccess(session, resellerId);
     const cost = optionalNonNegativeNumber(costPrice, 'costo');
 
-    const product = await prisma.product.findUnique({ where: { id: productId }, select: { isActive: true } });
+    const product = await prisma.product.findFirst({
+      where: { id: productId, isActive: true, ...visibleInCatalog(catalogOwnerIdOf(reseller)) },
+      select: { id: true },
+    });
 
-    if (!product?.isActive) {
+    if (!product) {
       throw new ProductNotFoundError(productId);
     }
 

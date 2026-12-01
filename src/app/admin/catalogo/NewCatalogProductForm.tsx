@@ -5,21 +5,23 @@ import { useRouter } from 'next/navigation';
 import { FormEvent, useState, useTransition } from 'react';
 
 import { createCatalogProduct } from '@/actions/catalog';
+import type { InventoryOwner } from '@/actions/products';
 import { FormPanel } from '@/components/FormPanel';
 import { FeedbackMessage } from '@/components/ui/FeedbackMessage';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CARD_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS } from '@/components/ui/styles';
 import { NEW_PRODUCT_ANCHOR } from '@/lib/constants';
+import { formatUserLabel } from '@/lib/format';
 
-export function NewCatalogProductForm() {
+export function NewCatalogProductForm({ shopkeepers }: { shopkeepers: InventoryOwner[] }) {
   return (
     <FormPanel anchorId={NEW_PRODUCT_ANCHOR} label="Nuevo producto">
-      {(close) => <CatalogForm onDone={close} />}
+      {(close) => <CatalogForm shopkeepers={shopkeepers} onDone={close} />}
     </FormPanel>
   );
 }
 
-function CatalogForm({ onDone }: { onDone: () => void }) {
+function CatalogForm({ shopkeepers, onDone }: { shopkeepers: InventoryOwner[]; onDone: () => void }) {
   const router = useRouter();
   const toast = useFeedback();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -36,6 +38,7 @@ function CatalogForm({ onDone }: { onDone: () => void }) {
         sku: String(formData.get('sku') ?? ''),
         costPrice: Number(formData.get('costPrice')),
         price: Number(formData.get('price')),
+        ownerId: String(formData.get('ownerId') ?? ''),
       });
 
       if (!result.success) {
@@ -59,6 +62,23 @@ function CatalogForm({ onDone }: { onDone: () => void }) {
             Nombre
           </label>
           <input id="name" name="name" required maxLength={255} className={INPUT_CLASS} placeholder="Anillo de plata" />
+        </div>
+
+        <div className="sm:col-span-3">
+          <label className={LABEL_CLASS} htmlFor="ownerId">
+            Catalogo de
+          </label>
+          <select id="ownerId" name="ownerId" className={INPUT_CLASS} defaultValue="">
+            <option value="">Todos los vendedores (general)</option>
+            {shopkeepers.map((shopkeeper) => (
+              <option key={shopkeeper.id} value={shopkeeper.id}>
+                {formatUserLabel(shopkeeper)}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-slate-500">
+            Si lo asignas a un tendero, solo ese tendero y sus revendedores lo ven y lo pueden vender.
+          </p>
         </div>
 
         <div>
