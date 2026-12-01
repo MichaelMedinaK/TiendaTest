@@ -32,7 +32,12 @@ export class ActionTrace {
     this.businessId = businessId;
   }
 
-  flush(status: ActionLogStatus, errorMessage?: string): void {
+  /** Codigo corto que se le muestra al usuario; coincide con `error_ref` del log para encontrar la traza. */
+  get reference(): string {
+    return this.traceId.slice(0, 8);
+  }
+
+  flush(status: ActionLogStatus, errorMessage?: string, errorDetails?: Record<string, unknown>): void {
     const logEntry = {
       trace_id: this.traceId,
       span_id: this.spanId,
@@ -44,6 +49,7 @@ export class ActionTrace {
       duration_ms: Date.now() - this.startedAtMs,
       status,
       error: errorMessage ?? null,
+      ...(status === 'TECHNICAL_ERROR' ? { error_ref: this.reference, ...errorDetails } : {}),
       steps: this.steps,
     };
 

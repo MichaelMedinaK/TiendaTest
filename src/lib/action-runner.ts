@@ -1,10 +1,9 @@
 import { ActionTrace } from './action-logger';
 import { ActionResult, failure, success } from './action-result';
 import { BusinessError } from './errors';
+import { diagnoseTechnicalError } from './technical-errors';
 
 type ActionHandler<TData> = (trace: ActionTrace) => Promise<TData>;
-
-const TECHNICAL_ERROR_MESSAGE = 'Ocurrio un error inesperado. Intentalo nuevamente';
 
 /**
  * Punto unico de ejecucion de Server Actions: traza agregada, mapeo de
@@ -26,7 +25,9 @@ export async function executeAction<TData>(
       return failure<TData>(error.message);
     }
 
-    trace.flush('TECHNICAL_ERROR', error instanceof Error ? error.message : String(error));
-    return failure<TData>(TECHNICAL_ERROR_MESSAGE);
+    const { userMessage, details } = diagnoseTechnicalError(error);
+    trace.flush('TECHNICAL_ERROR', error instanceof Error ? error.message : String(error), details);
+    // El codigo permite al usuario reportar el fallo y a los desarrolladores buscarlo en el log (campo error_ref).
+    return failure<TData>(`${userMessage}. Si el problema continua, avisa a soporte con el codigo ${trace.reference}`);
   }
 }

@@ -142,6 +142,7 @@ export async function createOrder(input: OrderInput): Promise<ActionResult<Order
 
     const createdOrder = await prisma.$transaction(async (transaction) => {
       const { orderItems, total } = await buildOrderItems(transaction, orderData.items, sellerId);
+      trace.addStep('lineas-calculadas');
 
       await syncStock(transaction, {
         sellerId,
@@ -152,6 +153,7 @@ export async function createOrder(input: OrderInput): Promise<ActionResult<Order
         returnReason: 'Venta registrada',
         saleReason: 'Venta registrada',
       });
+      trace.addStep('stock-descontado');
 
       const orderTotal = withCharges(total, orderData.fields);
       const isPaid = input.isPaid === true && holdsStock(orderData.fields.deliveryStatus);
@@ -200,6 +202,7 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
     const orderData = parseOrderInput(input, await getShippingRate());
     // Se valida fuera de la transaccion: usa otra conexion y consumiria el tiempo de la transaccion abierta.
     const requestedSellerId = input.sellerId ? await resolveActingOwnerId(session, input.sellerId) : undefined;
+    trace.addStep('datos-validados');
 
     const updatedOrder = await prisma.$transaction(async (transaction) => {
       const currentOrder = await transaction.order.findUnique({
@@ -213,12 +216,14 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
 
       assertOwnsInventory(session, currentOrder.sellerId);
       const sellerId = requestedSellerId ?? currentOrder.sellerId;
+      trace.addStep(`venta-cargada:${sellerId === currentOrder.sellerId ? 'mismo-vendedor' : 'cambia-vendedor'}`);
 
       const agreed = {
         prices: new Map(currentOrder.items.map((item) => [item.productId, item.unitPrice])),
         costs: new Map(currentOrder.items.map((item) => [item.productId, item.unitCost])),
       };
       const { orderItems, total } = await buildOrderItems(transaction, orderData.items, sellerId, agreed);
+      trace.addStep('lineas-calculadas');
 
       if (sellerId === currentOrder.sellerId) {
         await syncStock(transaction, {
@@ -250,6 +255,7 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
           saleReason: 'Venta recibida de otro vendedor',
         });
       }
+      trace.addStep('stock-ajustado');
 
       await transaction.order.update({
         where: { id: orderId },
@@ -261,6 +267,7 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
           items: { deleteMany: {}, create: orderItems },
         },
       });
+      trace.addStep('venta-actualizada');
       // Si cambio el total, el estado de pago se recalcula con los cobros ya registrados.
       await refreshPaymentStatus(transaction, orderId);
 
