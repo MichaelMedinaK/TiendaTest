@@ -374,7 +374,7 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   writer.table(ORDER_TABLE_COLUMNS, buildOrderTableRows(orders, input.showSellers), 'Sin ventas registradas en este periodo.');
   writer.note('* Total cobrado de cada venta a la fecha del informe. La rendicion usa la fecha de cada cobro.');
 
-  const { cash, transfers, deliveryFees, net, undatedFees } = input.settlement;
+  const { cash, transfers, deliveryFees, net } = input.settlement;
   writer.heading('Rendicion a la tendera');
   writer.figures([
     ['Efectivo recibido en el periodo', formatCurrency(cash)],
@@ -383,7 +383,6 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
     [net < 0 ? 'Falta para cubrir deliverys' : 'Efectivo a entregar', formatCurrency(Math.abs(net))],
   ]);
   writer.note('Efectivo recibido menos envios entregados, incluso los pagados por transferencia. Sin cobros anulados.');
-  if (undatedFees > 0) writer.note(`Rendicion parcial: ${formatCurrency(undatedFees)} de envios antiguos sin fecha no se descontaron.`);
 
   writer.heading('Resumen de las ventas del periodo');
   writer.figures([

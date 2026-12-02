@@ -35,9 +35,6 @@ export interface PeriodSummaryData {
   /** Domicilios del periodo que aun no se entregan: todavia no suman. */
   pendingCount: number;
   pendingTotal: number;
-  /** Entregados antes de guardarse la fecha de entrega: no suman en un periodo (si en el reporte "Todo"). */
-  undatedCount: number;
-  undatedTotal: number;
 }
 
 /** Efectivo recibido (por dia del cobro) y deliverys entregados (por dia de entrega) de las ventas dadas. */
@@ -60,7 +57,5 @@ export function buildPeriodSummary(orders: OrderWithItems[], range: DayRange): P
     withoutKmCount: deliveries.withoutKmCount,
     pendingCount: deliveries.pendingCount,
     pendingTotal: deliveries.pendingTotal,
-    undatedCount: deliveries.undatedCount,
-    undatedTotal: deliveries.undatedTotal,
   };
 }

@@ -49,17 +49,22 @@ test('100 en efectivo de una venta anterior menos dos envios de 5, incluso uno p
   ];
   assert.deepEqual(filterOrdersByPeriod(orders, period).map((order) => order.id), ['b']);
   assert.deepEqual(buildSettlement(orders, period), {
-    cash: 100, transfers: 35, deliveryFees: 10, deliveriesCount: 2, withoutKmCount: 0, net: 90, undatedFees: 0,
+    cash: 100, transfers: 35, deliveryFees: 10, deliveriesCount: 2, withoutKmCount: 0, net: 90,
   });
 });
 
-test('el envio antiguo sin fecha entra en Todo y no se inventa una fecha en un cierre historico', () => {
-  const orders = [{ ...sale, deliveredAt: null }];
+test('un envio entregado antes de guardarse la fecha de entrega se ubica por su fecha de venta o programada', () => {
+  const legacy = { ...sale, deliveredAt: null, createdAt: second };
+  const scheduled = { ...sale, deliveredAt: null, createdAt: first, scheduledDate: second };
+  const outside = { ...sale, deliveredAt: null, createdAt: first };
+  const orders = [legacy, scheduled, outside];
+
+  // Dos caen en el dia del periodo; el tercero es de otro dia y no se mezcla.
   assert.deepEqual(buildSettlement(orders, period), {
-    cash: 0, transfers: 0, deliveryFees: 0, deliveriesCount: 0, withoutKmCount: 0, net: 0, undatedFees: 5,
+    cash: 0, transfers: 0, deliveryFees: 10, deliveriesCount: 2, withoutKmCount: 0, net: -10,
   });
   assert.deepEqual(buildSettlement(orders, {}), {
-    cash: 0, transfers: 0, deliveryFees: 5, deliveriesCount: 1, withoutKmCount: 0, net: -5, undatedFees: 0,
+    cash: 0, transfers: 0, deliveryFees: 15, deliveriesCount: 3, withoutKmCount: 0, net: -15,
   });
 });
 
@@ -67,8 +72,9 @@ test('la pagina de ventas y la rendicion del PDF muestran los mismos deliverys y
   const orders: OrderWithItems[] = [
     { ...sale, id: 'entregado', payments: [payment(50, 'CASH', second)] },
     { ...sale, id: 'sin-km', shippingPrice: 0, distanceKm: null },
+    { ...sale, id: 'antiguo', deliveredAt: null, createdAt: second },
+    { ...sale, id: 'antiguo-otro-dia', deliveredAt: null, createdAt: first },
     { ...sale, id: 'en-camino', deliveryStatus: 'IN_TRANSIT', deliveredAt: null, scheduledDate: second, shippingPrice: 7 },
-    { ...sale, id: 'antiguo', deliveredAt: null, createdAt: first },
     { ...sale, id: 'cancelado', deliveryStatus: 'CANCELLED' },
     { ...sale, id: 'recogida', deliveryMethod: 'PICKUP' },
   ];
@@ -80,13 +86,10 @@ test('la pagina de ventas y la rendicion del PDF muestran los mismos deliverys y
   assert.equal(summary.cashReceived, settlement.cash);
   assert.deepEqual(
     { total: summary.shippingTotal, count: summary.shippingCount, withoutKm: summary.withoutKmCount },
-    { total: 5, count: 2, withoutKm: 1 },
+    { total: 10, count: 3, withoutKm: 1 },
   );
-  // Lo pendiente y lo antiguo sin fecha se informan aparte, sin sumar.
-  assert.deepEqual(
-    { pending: summary.pendingCount, pendingTotal: summary.pendingTotal, undated: summary.undatedCount },
-    { pending: 1, pendingTotal: 7, undated: 1 },
-  );
+  // Lo pendiente se informa aparte, sin sumar.
+  assert.deepEqual({ pending: summary.pendingCount, pendingTotal: summary.pendingTotal }, { pending: 1, pendingTotal: 7 });
 });
 
 test('el PDF conserva la direccion y todos los productos incluso si una venta ocupa varias paginas', async () => {

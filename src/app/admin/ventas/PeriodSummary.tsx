@@ -27,17 +27,7 @@ export function PeriodSummary({
   /** La tabla tiene busqueda o filtros activos: el resumen solo suma esas ventas. */
   isFiltered: boolean;
 }) {
-  const {
-    range,
-    cashReceived,
-    shippingTotal,
-    shippingCount,
-    withoutKmCount,
-    pendingCount,
-    pendingTotal,
-    undatedCount,
-    undatedTotal,
-  } = summary;
+  const { range, cashReceived, shippingTotal, shippingCount, withoutKmCount, pendingCount, pendingTotal } = summary;
   const hasDateRange = dateFrom !== '' && dateTo !== '';
 
   // Elegir una fecha sin la otra arma un rango de un solo dia; nunca queda "desde" despues de "hasta".
@@ -127,12 +117,6 @@ export function PeriodSummary({
               )}
               {pendingCount > 0 && (
                 <span> · {pendingCount} por entregar ({formatCurrency(pendingTotal)}, aun no suman)</span>
-              )}
-              {undatedCount > 0 && (
-                <span className="text-amber-700 dark:text-amber-400">
-                  {' '}
-                  · {undatedCount} antiguos sin fecha de entrega ({formatCurrency(undatedTotal)}, no suman)
-                </span>
               )}
             </p>
           </div>

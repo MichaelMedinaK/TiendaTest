@@ -109,7 +109,7 @@ function ClosingPreview({ report }: { report: Prepared }) {
     setUrl(href);
     return () => URL.revokeObjectURL(href);
   }, [report]);
-  const { cash, deliveryFees, net, undatedFees } = report.settlement;
+  const { cash, deliveryFees, net } = report.settlement;
   return (
     <div className="space-y-3 border-t pt-3">
       <h3 className="font-semibold">Stock esperado al cierre: {report.scope}</h3>
@@ -133,7 +133,6 @@ function ClosingPreview({ report }: { report: Prepared }) {
       </div>
       <p className="text-sm">Efectivo recibido: {formatCurrency(cash)}. Deliverys realizados: {formatCurrency(deliveryFees)}.{' '}
         <strong>{net < 0 ? 'Falta para cubrir deliverys' : 'A entregar a la tendera'}: {formatCurrency(Math.abs(net))}.</strong></p>
-      {undatedFees > 0 && <p className="text-sm text-amber-700">Rendicion parcial: no se descontaron {formatCurrency(undatedFees)} de envios antiguos sin fecha de entrega. Usa Todo para incluirlos.</p>}
       <p className="text-sm text-slate-600">Compara el stock esperado con lo que tienes. Descargar el informe no modifica el inventario ni borra ventas.</p>
       {url && <a href={url} download={report.filename} className={PRIMARY_BUTTON_CLASS}><Download className="h-4 w-4" />Descargar PDF</a>}
     </div>

@@ -52,10 +52,6 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
     writer.note(`${settlement.withoutKmCount} delivery(s) sin kilometros: no tienen precio de envio y no suman.`);
   }
 
-  if (settlement.undatedFees > 0) {
-    writer.note(`Rendicion parcial: no se descontaron ${formatCurrency(settlement.undatedFees)} de envios antiguos sin fecha de entrega.`);
-  }
-
   const units = [...summary.soldProducts].sort((a, b) => b.units - a.units || a.name.localeCompare(b.name));
 
   writer.heading('Productos que salieron del stock');

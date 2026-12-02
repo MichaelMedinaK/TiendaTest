@@ -52,17 +52,26 @@ type DeliveryOrder = Pick<
 >;
 
 export interface DeliverySummary {
-  /** Domicilios entregados dentro del periodo (por su fecha de entrega) y lo que suman sus envios. */
+  /** Domicilios entregados dentro del periodo y lo que suman sus envios. */
   count: number;
   total: number;
   /** Entregados sin kilometros: no tienen precio de envio y no suman. */
   withoutKmCount: number;
-  /** Entregados antes de que se guardara la fecha de entrega: no se les inventa una; solo entran sin filtro de fechas. */
-  undatedCount: number;
-  undatedTotal: number;
   /** Domicilios del periodo que aun no se entregan (ni se cancelan): todavia no suman. */
   pendingCount: number;
   pendingTotal: number;
+}
+
+/**
+ * Dia (hora de la tienda) al que pertenece un domicilio: el de su entrega. Los pedidos entregados antes de que se
+ * guardara la fecha de entrega, y los que aun no se entregan, se ubican por su fecha programada o, si no tienen, la de venta.
+ */
+function getDeliveryDay(order: DeliveryOrder): string {
+  if (order.deliveredAt) {
+    return toStoreDay(new Date(order.deliveredAt));
+  }
+
+  return order.scheduledDate ? new Date(order.scheduledDate).toISOString().slice(0, 10) : toStoreDay(new Date(order.createdAt));
 }
 
 /**
@@ -70,38 +79,23 @@ export interface DeliverySummary {
  * que ambos muestren la misma cifra. Solo suman los entregados; los pendientes y los cancelados no.
  */
 export function summarizeDeliveries(orders: DeliveryOrder[], period: ReportPeriod): DeliverySummary {
-  const hasPeriod = Boolean(period.from || period.to);
-  const summary: DeliverySummary = {
-    count: 0, total: 0, withoutKmCount: 0, undatedCount: 0, undatedTotal: 0, pendingCount: 0, pendingTotal: 0,
-  };
+  const summary: DeliverySummary = { count: 0, total: 0, withoutKmCount: 0, pendingCount: 0, pendingTotal: 0 };
 
   for (const order of orders) {
     if (order.deliveryMethod !== 'DELIVERY' || order.deliveryStatus === 'CANCELLED') continue;
+    if (!isDayInPeriod(getDeliveryDay(order), period)) continue;
 
-    if (order.deliveryStatus !== 'DELIVERED') {
-      const scheduledDay = order.scheduledDate ? new Date(order.scheduledDate).toISOString().slice(0, 10) : null;
-      const day = scheduledDay ?? toStoreDay(new Date(order.createdAt));
-
-      if (isDayInPeriod(day, period)) {
-        summary.pendingCount += 1;
-        summary.pendingTotal += order.shippingPrice;
-      }
-    } else if (!hasPeriod || (order.deliveredAt && inReportPeriod(new Date(order.deliveredAt), period))) {
+    if (order.deliveryStatus === 'DELIVERED') {
       summary.count += 1;
       summary.total += order.shippingPrice;
       if (!(order.shippingPrice > 0)) summary.withoutKmCount += 1;
-    } else if (!order.deliveredAt && (!period.to || toStoreDay(new Date(order.createdAt)) <= period.to)) {
-      summary.undatedCount += 1;
-      summary.undatedTotal += order.shippingPrice;
+    } else {
+      summary.pendingCount += 1;
+      summary.pendingTotal += order.shippingPrice;
     }
   }
 
-  return {
-    ...summary,
-    total: roundToCents(summary.total),
-    undatedTotal: roundToCents(summary.undatedTotal),
-    pendingTotal: roundToCents(summary.pendingTotal),
-  };
+  return { ...summary, total: roundToCents(summary.total), pendingTotal: roundToCents(summary.pendingTotal) };
 }
 
 function isDayInPeriod(day: string, { from, to }: ReportPeriod): boolean {
@@ -124,7 +118,7 @@ export function buildSettlement(orders: SettlementOrder[], period: ReportPeriod)
   return {
     cash: roundToCents(cash), transfers: roundToCents(transfers), deliveryFees: deliveries.total,
     deliveriesCount: deliveries.count, withoutKmCount: deliveries.withoutKmCount,
-    net: roundToCents(cash - deliveries.total), undatedFees: deliveries.undatedTotal,
+    net: roundToCents(cash - deliveries.total),
   };
 }
 
