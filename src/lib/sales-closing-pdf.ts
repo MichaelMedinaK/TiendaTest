@@ -37,16 +37,15 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
   ]);
 
   writer.heading('Efectivo y deliverys');
-  writer.figures([
+  writer.list([
     ['Efectivo recibido', formatCurrency(settlement.cash)],
-    ['Deliverys realizados (cantidad)', String(settlement.deliveriesCount)],
-    ['Total de deliverys', formatCurrency(settlement.deliveryFees)],
-    ['Transferencias recibidas (no son efectivo)', formatCurrency(settlement.transfers)],
+    [`Deliverys realizados (${settlement.deliveriesCount})`, `- ${formatCurrency(settlement.deliveryFees)}`],
   ]);
   writer.highlight(
     settlement.net < 0 ? 'Falta para cubrir deliverys' : 'Total a entregar al tendero',
     formatCurrency(Math.abs(settlement.net)),
   );
+  writer.list([['Transferencias recibidas (no son efectivo)', formatCurrency(settlement.transfers)]]);
   writer.note('Total a entregar = efectivo recibido - total de deliverys. Cuenta los cobros por su fecha y los envios por su fecha de entrega.');
 
   if (settlement.undatedFees > 0) {

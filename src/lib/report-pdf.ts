@@ -167,9 +167,30 @@ export class PdfWriter {
     }
   }
 
+  /** Filas etiqueta/valor a todo el ancho, con el valor alineado a la derecha y una linea fina entre filas. */
+  list(rows: [label: string, value: string][]): void {
+    const size = BODY_SIZE + 1;
+
+    for (const [label, value] of rows) {
+      this.ensureSpace(ROW_HEIGHT + 4);
+      const valueWidth = this.bold.widthOfTextAtSize(sanitize(value), size);
+
+      this.draw(label, MARGIN, size, this.font, INK, CONTENT_WIDTH - valueWidth - 12);
+      this.draw(value, PAGE_WIDTH - MARGIN - valueWidth, size, this.bold, INK, valueWidth + 4);
+      this.page.drawLine({
+        start: { x: MARGIN, y: this.y - 5 },
+        end: { x: PAGE_WIDTH - MARGIN, y: this.y - 5 },
+        thickness: 0.4,
+        color: RULE,
+      });
+      this.y -= ROW_HEIGHT + 4;
+    }
+  }
+
   /** Cifra destacada a todo el ancho, para el total que importa del informe. */
   highlight(label: string, value: string): void {
-    this.ensureSpace(ROW_HEIGHT * 2);
+    this.ensureSpace(48);
+    this.y -= 14;
     this.page.drawRectangle({
       x: MARGIN,
       y: this.y - 8,
@@ -178,10 +199,10 @@ export class PdfWriter {
       color: HEADER_BACKGROUND,
     });
     const valueWidth = this.bold.widthOfTextAtSize(sanitize(value), 13);
-    this.y -= 1;
+    this.y += 2;
     this.draw(label, MARGIN + 8, 12, this.bold, ACCENT, CONTENT_WIDTH - valueWidth - 30);
     this.draw(value, PAGE_WIDTH - MARGIN - 8 - valueWidth, 13, this.bold, INK, valueWidth + 4);
-    this.y -= ROW_HEIGHT + 10;
+    this.y -= 28;
   }
 
   table(columns: Column[], rows: TableRow[], emptyMessage: string): void {
@@ -239,6 +260,7 @@ export class PdfWriter {
         thickness: 0.4,
         color: RULE,
       });
+      this.y -= 6;
     }
   }
 
