@@ -200,7 +200,7 @@ En **Historial de ventas**, el botón **Reporte PDF** abre un panel para elegir 
 3. **Productos que salieron del stock**: cuántas unidades salieron de cada producto en el periodo (sin pedidos cancelados).
 4. **Detalle de pedidos** del periodo, uno por uno: fecha, referencia, productos, entrega, cobros y saldo.
 
-Los pedidos listados son los registrados dentro del rango; el efectivo y los deliverys se calculan por la fecha de cada cobro y de cada entrega. El reporte no modifica stock ni ventas.
+Los pedidos listados son los registrados dentro del rango; el efectivo y los deliverys se calculan por la fecha de cada cobro y de cada entrega. Las tarjetas **Efectivo recibido** y **Deliverys realizados** de la pantalla usan exactamente la misma regla que el PDF, así que muestran los mismos montos para el mismo periodo y los mismos vendedores (si usas búsqueda o filtros de Pago/Envío, la pantalla solo suma lo filtrado). Un delivery solo suma cuando está **Entregado**, por su fecha de entrega: los **por entregar** y los **antiguos sin fecha de entrega** se muestran aparte y no suman. El reporte no modifica stock ni ventas.
 
 ### Eliminar una venta
 

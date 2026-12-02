@@ -1,7 +1,8 @@
 import type { OrderWithItems } from '@/actions/orders';
 
 import { getStoreDayKey, toStoreDay } from './format';
-import { getPaidByMethod, roundToCents } from './payments-view';
+import { getPaidByMethod } from './payments-view';
+import { summarizeDeliveries } from './report-closing';
 
 export const SUMMARY_PERIODS = {
   hoy: { label: 'Hoy', from: () => getStoreDayKey(0) },
@@ -26,18 +27,20 @@ export function getPeriodRange(period: SummaryPeriod): DayRange {
 export interface PeriodSummaryData {
   range: DayRange;
   cashReceived: number;
+  /** Deliverys entregados en el periodo: la misma cifra que la rendicion del reporte PDF. */
   shippingTotal: number;
   shippingCount: number;
-  /** Domicilios del periodo sin kilometros: no tienen precio de envio y no suman. */
+  /** Entregados sin kilometros: no tienen precio de envio y no suman. */
   withoutKmCount: number;
+  /** Domicilios del periodo que aun no se entregan: todavia no suman. */
+  pendingCount: number;
+  pendingTotal: number;
+  /** Entregados antes de guardarse la fecha de entrega: no suman en un periodo (si en el reporte "Todo"). */
+  undatedCount: number;
+  undatedTotal: number;
 }
 
-/** Dia de la entrega de un domicilio: la fecha programada (guardada en UTC) o, si no tiene, el dia de la venta. */
-function getDeliveryDay(order: OrderWithItems): string {
-  return order.scheduledDate ? new Date(order.scheduledDate).toISOString().slice(0, 10) : toStoreDay(new Date(order.createdAt));
-}
-
-/** Efectivo recibido (por dia del cobro) y deliverys acumulados (por dia de entrega) de las ventas dadas. */
+/** Efectivo recibido (por dia del cobro) y deliverys entregados (por dia de entrega) de las ventas dadas. */
 export function buildPeriodSummary(orders: OrderWithItems[], range: DayRange): PeriodSummaryData {
   const isInPeriod = (day: string) => day >= range.from && day <= range.to;
 
@@ -46,17 +49,18 @@ export function buildPeriodSummary(orders: OrderWithItems[], range: DayRange): P
     .filter((payment) => isInPeriod(toStoreDay(new Date(payment.createdAt))));
   const cashReceived = getPaidByMethod(cashPayments).find(({ method }) => method === 'CASH')?.amount ?? 0;
 
-  // Las canceladas no suman; el domiciliario gana el envio completo.
-  const deliveries = orders.filter(
-    (order) => order.deliveryMethod === 'DELIVERY' && order.deliveryStatus !== 'CANCELLED' && isInPeriod(getDeliveryDay(order)),
-  );
-  const shipped = deliveries.filter((order) => order.shippingPrice > 0);
+  // Misma regla que la rendicion del reporte PDF: solo suman los domicilios entregados.
+  const deliveries = summarizeDeliveries(orders, range);
 
   return {
     range,
     cashReceived,
-    shippingTotal: roundToCents(shipped.reduce((accumulated, order) => accumulated + order.shippingPrice, 0)),
-    shippingCount: shipped.length,
-    withoutKmCount: deliveries.length - shipped.length,
+    shippingTotal: deliveries.total,
+    shippingCount: deliveries.count,
+    withoutKmCount: deliveries.withoutKmCount,
+    pendingCount: deliveries.pendingCount,
+    pendingTotal: deliveries.pendingTotal,
+    undatedCount: deliveries.undatedCount,
+    undatedTotal: deliveries.undatedTotal,
   };
 }

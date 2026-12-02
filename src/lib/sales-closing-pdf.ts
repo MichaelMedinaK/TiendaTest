@@ -48,6 +48,10 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
   writer.list([['Transferencias recibidas (no son efectivo)', formatCurrency(settlement.transfers)]]);
   writer.note('Total a entregar = efectivo recibido - total de deliverys. Cuenta los cobros por su fecha y los envios por su fecha de entrega.');
 
+  if (settlement.withoutKmCount > 0) {
+    writer.note(`${settlement.withoutKmCount} delivery(s) sin kilometros: no tienen precio de envio y no suman.`);
+  }
+
   if (settlement.undatedFees > 0) {
     writer.note(`Rendicion parcial: no se descontaron ${formatCurrency(settlement.undatedFees)} de envios antiguos sin fecha de entrega.`);
   }

@@ -4,6 +4,7 @@ import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from 'pdf-lib
 
 import type { OrderWithItems } from '../src/actions/orders';
 import { formatCurrency } from '../src/lib/format';
+import { buildPeriodSummary } from '../src/lib/period-summary';
 import { buildSettlement, closingStock } from '../src/lib/report-closing';
 import { buildReportPdf } from '../src/lib/report-pdf';
 import { buildReportSummary, filterOrdersByPeriod } from '../src/lib/report-summary';
@@ -47,13 +48,45 @@ test('100 en efectivo de una venta anterior menos dos envios de 5, incluso uno p
     { ...sale, deliveryMethod: 'PICKUP' }, { ...sale, deliveryStatus: 'IN_TRANSIT' }, { ...sale, deliveryStatus: 'CANCELLED' },
   ];
   assert.deepEqual(filterOrdersByPeriod(orders, period).map((order) => order.id), ['b']);
-  assert.deepEqual(buildSettlement(orders, period), { cash: 100, transfers: 35, deliveryFees: 10, net: 90, undatedFees: 0 });
+  assert.deepEqual(buildSettlement(orders, period), {
+    cash: 100, transfers: 35, deliveryFees: 10, deliveriesCount: 2, withoutKmCount: 0, net: 90, undatedFees: 0,
+  });
 });
 
 test('el envio antiguo sin fecha entra en Todo y no se inventa una fecha en un cierre historico', () => {
   const orders = [{ ...sale, deliveredAt: null }];
-  assert.deepEqual(buildSettlement(orders, period), { cash: 0, transfers: 0, deliveryFees: 0, net: 0, undatedFees: 5 });
-  assert.deepEqual(buildSettlement(orders, {}), { cash: 0, transfers: 0, deliveryFees: 5, net: -5, undatedFees: 0 });
+  assert.deepEqual(buildSettlement(orders, period), {
+    cash: 0, transfers: 0, deliveryFees: 0, deliveriesCount: 0, withoutKmCount: 0, net: 0, undatedFees: 5,
+  });
+  assert.deepEqual(buildSettlement(orders, {}), {
+    cash: 0, transfers: 0, deliveryFees: 5, deliveriesCount: 1, withoutKmCount: 0, net: -5, undatedFees: 0,
+  });
+});
+
+test('la pagina de ventas y la rendicion del PDF muestran los mismos deliverys y el mismo efectivo', () => {
+  const orders: OrderWithItems[] = [
+    { ...sale, id: 'entregado', payments: [payment(50, 'CASH', second)] },
+    { ...sale, id: 'sin-km', shippingPrice: 0, distanceKm: null },
+    { ...sale, id: 'en-camino', deliveryStatus: 'IN_TRANSIT', deliveredAt: null, scheduledDate: second, shippingPrice: 7 },
+    { ...sale, id: 'antiguo', deliveredAt: null, createdAt: first },
+    { ...sale, id: 'cancelado', deliveryStatus: 'CANCELLED' },
+    { ...sale, id: 'recogida', deliveryMethod: 'PICKUP' },
+  ];
+  const settlement = buildSettlement(orders, period);
+  const summary = buildPeriodSummary(orders, { from: period.from, to: period.to });
+
+  assert.equal(summary.shippingTotal, settlement.deliveryFees);
+  assert.equal(summary.shippingCount, settlement.deliveriesCount);
+  assert.equal(summary.cashReceived, settlement.cash);
+  assert.deepEqual(
+    { total: summary.shippingTotal, count: summary.shippingCount, withoutKm: summary.withoutKmCount },
+    { total: 5, count: 2, withoutKm: 1 },
+  );
+  // Lo pendiente y lo antiguo sin fecha se informan aparte, sin sumar.
+  assert.deepEqual(
+    { pending: summary.pendingCount, pendingTotal: summary.pendingTotal, undated: summary.undatedCount },
+    { pending: 1, pendingTotal: 7, undated: 1 },
+  );
 });
 
 test('el PDF conserva la direccion y todos los productos incluso si una venta ocupa varias paginas', async () => {
