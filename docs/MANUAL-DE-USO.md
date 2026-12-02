@@ -189,7 +189,7 @@ En **Historial de ventas**, los campos **Desde** y **Hasta** (junto a Hoy / Sema
 - El resumen (**Efectivo recibido** y **Deliverys acumulados**) pasa a calcularse sobre ese rango: el efectivo según el día del cobro y los envíos según el día de entrega, aunque la venta se haya registrado antes.
 - **Descargar Excel** baja solo las ventas del rango y el archivo se llama `ventas-AAAA-MM-DD_a_AAAA-MM-DD.xlsx`.
 
-Si eliges una sola fecha, el rango es ese día. **Limpiar** o cualquiera de los botones Hoy / Semana / Mes quitan el rango. La búsqueda y los filtros de Pago y Envío se combinan con las fechas.
+Si eliges una sola fecha, el rango es ese día. **Limpiar** o cualquiera de los botones Hoy / Semana / Mes / Todos quitan el rango. **Todos** muestra todas las ventas y calcula el resumen sobre todo el historial. La búsqueda y los filtros de Pago y Envío se combinan con las fechas.
 
 ### Reporte de ventas en PDF
 

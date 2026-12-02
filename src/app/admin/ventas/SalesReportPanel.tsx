@@ -24,6 +24,7 @@ const PRESETS = [
   { label: 'Ayer', from: () => day(-1), to: () => day(-1) },
   { label: 'Ultimos 7 dias', from: () => day(-6), to: () => day(0) },
   { label: 'Este mes', from: () => `${day(0).slice(0, 8)}01`, to: () => day(0) },
+  { label: 'Todo', from: () => '', to: () => '' },
 ];
 
 const CHIP_CLASS = 'rounded-full border px-3 py-1 text-xs font-medium transition';
@@ -110,7 +111,6 @@ export function SalesReportPanel({ sellers, initialRange, onClose }: SalesReport
             <span className={LABEL_CLASS}>Desde</span>
             <input
               type="date"
-              required
               value={from}
               max={to || undefined}
               className={INPUT_CLASS}
@@ -121,7 +121,6 @@ export function SalesReportPanel({ sellers, initialRange, onClose }: SalesReport
             <span className={LABEL_CLASS}>Hasta</span>
             <input
               type="date"
-              required
               value={to}
               min={from || undefined}
               className={INPUT_CLASS}

@@ -4,10 +4,15 @@ import { getStoreDayKey, toStoreDay } from './format';
 import { getPaidByMethod } from './payments-view';
 import { summarizeDeliveries } from './report-closing';
 
+/** Limites de "Todos": cualquier dia, incluidos los programados a futuro. */
+export const ALL_TIME_FROM = '0001-01-01';
+export const ALL_TIME_TO = '9999-12-31';
+
 export const SUMMARY_PERIODS = {
   hoy: { label: 'Hoy', from: () => getStoreDayKey(0) },
   semana: { label: 'Semana', from: () => getStoreDayKey(-6) },
   mes: { label: 'Mes', from: () => `${getStoreDayKey(0).slice(0, 8)}01` },
+  todos: { label: 'Todos', from: () => ALL_TIME_FROM },
 } as const;
 
 export type SummaryPeriod = keyof typeof SUMMARY_PERIODS;
@@ -21,7 +26,7 @@ export interface DayRange {
 }
 
 export function getPeriodRange(period: SummaryPeriod): DayRange {
-  return { from: SUMMARY_PERIODS[period].from(), to: getStoreDayKey() };
+  return { from: SUMMARY_PERIODS[period].from(), to: period === 'todos' ? ALL_TIME_TO : getStoreDayKey() };
 }
 
 export interface PeriodSummaryData {

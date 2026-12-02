@@ -4,7 +4,7 @@ import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from 'pdf-lib
 
 import type { OrderWithItems } from '../src/actions/orders';
 import { formatCurrency } from '../src/lib/format';
-import { buildPeriodSummary } from '../src/lib/period-summary';
+import { buildPeriodSummary, getPeriodRange } from '../src/lib/period-summary';
 import { buildSettlement, closingStock } from '../src/lib/report-closing';
 import { buildReportPdf } from '../src/lib/report-pdf';
 import { buildReportSummary, filterOrdersByPeriod } from '../src/lib/report-summary';
@@ -90,6 +90,19 @@ test('la pagina de ventas y la rendicion del PDF muestran los mismos deliverys y
   );
   // Lo pendiente se informa aparte, sin sumar.
   assert.deepEqual({ pending: summary.pendingCount, pendingTotal: summary.pendingTotal }, { pending: 1, pendingTotal: 7 });
+});
+
+test('el periodo Todos suma efectivo y deliverys de cualquier fecha', () => {
+  const orders: OrderWithItems[] = [
+    { ...sale, id: 'viejo', createdAt: first, deliveredAt: first, payments: [payment(30, 'CASH', first)] },
+    { ...sale, id: 'reciente', payments: [payment(50, 'CASH', third)] },
+  ];
+  const summary = buildPeriodSummary(orders, getPeriodRange('todos'));
+
+  assert.deepEqual(
+    { cash: summary.cashReceived, total: summary.shippingTotal, count: summary.shippingCount },
+    { cash: 80, total: 10, count: 2 },
+  );
 });
 
 test('el PDF conserva la direccion y todos los productos incluso si una venta ocupa varias paginas', async () => {

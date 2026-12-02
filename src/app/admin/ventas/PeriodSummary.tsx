@@ -1,5 +1,5 @@
 import { formatCurrency, formatScheduleDay, getStoreDayKey } from '@/lib/format';
-import { type PeriodSummaryData, SUMMARY_PERIODS, type SummaryPeriod } from '@/lib/period-summary';
+import { ALL_TIME_FROM, type PeriodSummaryData, SUMMARY_PERIODS, type SummaryPeriod } from '@/lib/period-summary';
 
 const formatDay = (day: string) => formatScheduleDay(new Date(`${day}T00:00:00Z`));
 
@@ -38,9 +38,11 @@ export function PeriodSummary({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-          {range.from === range.to
-            ? `${range.to === getStoreDayKey() ? 'Hoy ' : ''}${formatDay(range.to)}`
-            : `Del ${formatDay(range.from)} al ${formatDay(range.to)}`}
+          {range.from === ALL_TIME_FROM
+            ? 'Todo el historial'
+            : range.from === range.to
+              ? `${range.to === getStoreDayKey() ? 'Hoy ' : ''}${formatDay(range.to)}`
+              : `Del ${formatDay(range.from)} al ${formatDay(range.to)}`}
           {isFiltered && ' · solo las ventas filtradas'}
         </p>
         <div className="flex flex-wrap items-center gap-2">
