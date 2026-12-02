@@ -52,6 +52,7 @@ export function buildSettlement(orders: SettlementOrder[], period: ReportPeriod)
   let cash = 0;
   let transfers = 0;
   let deliveryFees = 0;
+  let deliveriesCount = 0;
   let undatedFees = 0;
   for (const order of orders) {
     for (const payment of order.payments) {
@@ -62,13 +63,14 @@ export function buildSettlement(orders: SettlementOrder[], period: ReportPeriod)
     if (order.deliveryMethod !== 'DELIVERY' || order.deliveryStatus !== 'DELIVERED') continue;
     if ((!period.from && !period.to) || (order.deliveredAt && inReportPeriod(order.deliveredAt, period))) {
       deliveryFees += order.shippingPrice;
+      deliveriesCount += 1;
     } else if (!order.deliveredAt && (!period.to || toStoreDay(order.createdAt) <= period.to)) {
       undatedFees += order.shippingPrice;
     }
   }
   return {
     cash: roundToCents(cash), transfers: roundToCents(transfers), deliveryFees: roundToCents(deliveryFees),
-    net: roundToCents(cash - deliveryFees), undatedFees: roundToCents(undatedFees),
+    deliveriesCount, net: roundToCents(cash - deliveryFees), undatedFees: roundToCents(undatedFees),
   };
 }
 

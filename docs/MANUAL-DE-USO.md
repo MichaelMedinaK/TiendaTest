@@ -191,6 +191,17 @@ En **Historial de ventas**, los campos **Desde** y **Hasta** (junto a Hoy / Sema
 
 Si eliges una sola fecha, el rango es ese día. **Limpiar** o cualquiera de los botones Hoy / Semana / Mes quitan el rango. La búsqueda y los filtros de Pago y Envío se combinan con las fechas.
 
+### Reporte de ventas en PDF
+
+En **Historial de ventas**, el botón **Reporte PDF** abre un panel para elegir **Desde** y **Hasta** (hay atajos: Hoy, Ayer, Últimos 7 días, Este mes; si ya filtraste por fechas, parte de ese rango). El administrador además puede elegir el **Vendedor** o dejar **Todos**; un tendero solo obtiene lo suyo. Al pulsar **Descargar PDF** se baja un archivo para entregar con:
+
+1. **Efectivo recibido**, **deliverys realizados** (cantidad y total) y las transferencias recibidas, que no cuentan como efectivo.
+2. **Total a entregar al tendero** = efectivo recibido − total de deliverys. Si los deliverys superan al efectivo, el reporte dice **Falta para cubrir deliverys**. Los cobros cuentan por el día en que se registraron y los envíos por el día en que se entregaron.
+3. **Productos que salieron del stock**: cuántas unidades salieron de cada producto en el periodo (sin pedidos cancelados).
+4. **Detalle de pedidos** del periodo, uno por uno: fecha, referencia, productos, entrega, cobros y saldo.
+
+Los pedidos listados son los registrados dentro del rango; el efectivo y los deliverys se calculan por la fecha de cada cobro y de cada entrega. El reporte no modifica stock ni ventas.
+
 ### Eliminar una venta
 
 En la fila de la venta pulsa **Eliminar** y confirma. La venta se borra y sus unidades vuelven al inventario.

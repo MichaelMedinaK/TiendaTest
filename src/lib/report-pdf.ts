@@ -45,13 +45,13 @@ const ACCENT = rgb(0.1, 0.35, 0.65);
 const HEADER_BACKGROUND = rgb(0.9, 0.94, 0.98);
 const RULE = rgb(0.85, 0.87, 0.9);
 
-interface Column {
+export interface Column {
   header: string;
   width: number;
   align?: 'left' | 'right';
 }
 
-interface TableRow {
+export interface TableRow {
   cells: string[];
   /** Lineas de detalle bajo la fila (por ejemplo los productos del pedido). */
   details?: string[];
@@ -76,7 +76,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return [...lines, remaining];
 }
 
-class PdfWriter {
+export class PdfWriter {
   private page!: PDFPage;
   private y = 0;
 
@@ -167,6 +167,23 @@ class PdfWriter {
     }
   }
 
+  /** Cifra destacada a todo el ancho, para el total que importa del informe. */
+  highlight(label: string, value: string): void {
+    this.ensureSpace(ROW_HEIGHT * 2);
+    this.page.drawRectangle({
+      x: MARGIN,
+      y: this.y - 8,
+      width: CONTENT_WIDTH,
+      height: 26,
+      color: HEADER_BACKGROUND,
+    });
+    const valueWidth = this.bold.widthOfTextAtSize(sanitize(value), 13);
+    this.y -= 1;
+    this.draw(label, MARGIN + 8, 12, this.bold, ACCENT, CONTENT_WIDTH - valueWidth - 30);
+    this.draw(value, PAGE_WIDTH - MARGIN - 8 - valueWidth, 13, this.bold, INK, valueWidth + 4);
+    this.y -= ROW_HEIGHT + 10;
+  }
+
   table(columns: Column[], rows: TableRow[], emptyMessage: string): void {
     const drawHeader = () => {
       this.ensureSpace(ROW_HEIGHT * 2);
@@ -253,7 +270,7 @@ class PdfWriter {
   }
 }
 
-function describePeriod({ from, to }: ReportPeriod): string {
+export function describePeriod({ from, to }: ReportPeriod): string {
   if (from && to) return `Periodo: del ${from} al ${to}`;
   if (from) return `Periodo: desde el ${from}`;
   if (to) return `Periodo: hasta el ${to}`;
@@ -275,6 +292,33 @@ function orderDetails(order: OrderWithItems): string[] {
   }
 
   return lines;
+}
+
+export const ORDER_TABLE_COLUMNS: Column[] = [
+  { header: 'Fecha', width: 63 }, { header: 'Referencia', width: 134 },
+  { header: 'Sin envio', width: 80, align: 'right' }, { header: 'Envio', width: 68, align: 'right' },
+  { header: 'Total venta', width: 84, align: 'right' }, { header: 'Cobrado*', width: 86, align: 'right' },
+];
+
+/** Una fila por pedido, con sus productos, entrega, cobros y saldo como lineas de detalle. */
+export function buildOrderTableRows(orders: OrderWithItems[], showSellers: boolean): TableRow[] {
+  return orders.map((order) => {
+    const methods = getPaidByMethod(order.payments);
+    const status = order.deliveryStatus === 'CANCELLED' ? 'Cancelado' : DELIVERY_STATUS_LABELS[order.deliveryStatus];
+    return {
+      cells: [
+        toStoreDay(order.createdAt), order.reference, formatCurrency(itemsRevenue(order) + order.extraAmount),
+        formatCurrency(order.shippingPrice), formatCurrency(order.total), formatCurrency(getPaidAmount(order.payments)),
+      ],
+      details: [
+        ...(showSellers ? [`Vendedor: ${formatUserLabel(order.seller)}`] : []),
+        `Entrega: ${order.address || DELIVERY_METHOD_LABELS[order.deliveryMethod]} (${status})`,
+        ...orderDetails(order),
+        `Pago: ${PAYMENT_STATUS_LABELS[order.paymentStatus]} - ${methods.map(({ method, amount }) => `${PAYMENT_METHOD_LABELS[method]} ${formatCurrency(amount)}`).join(' + ') || 'Sin cobros'}`,
+        ...(order.deliveryStatus === 'CANCELLED' ? [] : [`Saldo: ${formatCurrency(getBalance(order.total, order.payments))}`]),
+      ],
+    };
+  });
 }
 
 /** Arma el PDF del reporte de ventas: resumen, cobros por metodo, productos vendidos, pedidos y stock bajo. */
@@ -305,27 +349,7 @@ export async function buildReportPdf(input: ReportPdfInput): Promise<Uint8Array>
   })), 'Sin productos en este inventario al cierre.');
 
   writer.heading('Detalle de ventas');
-  writer.table([
-    { header: 'Fecha', width: 63 }, { header: 'Referencia', width: 134 },
-    { header: 'Sin envio', width: 80, align: 'right' }, { header: 'Envio', width: 68, align: 'right' },
-    { header: 'Total venta', width: 84, align: 'right' }, { header: 'Cobrado*', width: 86, align: 'right' },
-  ], orders.map((order) => {
-    const methods = getPaidByMethod(order.payments);
-    const status = order.deliveryStatus === 'CANCELLED' ? 'Cancelado' : DELIVERY_STATUS_LABELS[order.deliveryStatus];
-    return {
-      cells: [
-        toStoreDay(order.createdAt), order.reference, formatCurrency(itemsRevenue(order) + order.extraAmount),
-        formatCurrency(order.shippingPrice), formatCurrency(order.total), formatCurrency(getPaidAmount(order.payments)),
-      ],
-      details: [
-        ...(input.showSellers ? [`Vendedor: ${formatUserLabel(order.seller)}`] : []),
-        `Entrega: ${order.address || DELIVERY_METHOD_LABELS[order.deliveryMethod]} (${status})`,
-        ...orderDetails(order),
-        `Pago: ${PAYMENT_STATUS_LABELS[order.paymentStatus]} - ${methods.map(({ method, amount }) => `${PAYMENT_METHOD_LABELS[method]} ${formatCurrency(amount)}`).join(' + ') || 'Sin cobros'}`,
-        ...(order.deliveryStatus === 'CANCELLED' ? [] : [`Saldo: ${formatCurrency(getBalance(order.total, order.payments))}`]),
-      ],
-    };
-  }), 'Sin ventas registradas en este periodo.');
+  writer.table(ORDER_TABLE_COLUMNS, buildOrderTableRows(orders, input.showSellers), 'Sin ventas registradas en este periodo.');
   writer.note('* Total cobrado de cada venta a la fecha del informe. La rendicion usa la fecha de cada cobro.');
 
   const { cash, transfers, deliveryFees, net, undatedFees } = input.settlement;

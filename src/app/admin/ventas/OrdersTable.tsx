@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock, FileSpreadsheet, Pencil, Search, Trash2 } from 'lucide-react';
+import { Clock, FileSpreadsheet, FileText, Pencil, Search, Trash2 } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -35,6 +35,7 @@ import type { ShippingRate } from '@/lib/shipping';
 
 import { OrderForm } from './OrderForm';
 import { PeriodSummary } from './PeriodSummary';
+import { SalesReportPanel } from './SalesReportPanel';
 
 const DELIVERY_STATUS_OPTIONS = toSelectOptions(DELIVERY_STATUS_LABELS);
 const COLUMN_COUNT = 7;
@@ -157,6 +158,7 @@ export function OrdersTable({
   // Rango propio AAAA-MM-DD (ambos vacios si no hay): filtra la tabla y el Excel por dia de la venta, y fija el periodo del resumen.
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDeleting, startDeleting] = useTransition();
   const columnCount = canBulkDelete ? COLUMN_COUNT + 1 : COLUMN_COUNT;
@@ -303,8 +305,20 @@ export function OrdersTable({
           </p>
 
           <ExportOrdersButton orders={visibleOrders} includeSeller={showSeller} range={dateRange} />
+          <button
+            type="button"
+            aria-expanded={isReportOpen}
+            title="Reporte en PDF por fechas: efectivo, deliverys, total a entregar, productos y pedidos"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            onClick={() => setIsReportOpen((open) => !open)}
+          >
+            <FileText className="h-4 w-4" />
+            Reporte PDF
+          </button>
         </div>
       </div>
+
+      {isReportOpen && <SalesReportPanel sellers={sellers} initialRange={dateRange} onClose={() => setIsReportOpen(false)} />}
 
       {canBulkDelete && selectedOrders.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-2">

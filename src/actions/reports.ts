@@ -2,9 +2,25 @@
 
 import { executeAction } from '@/lib/action-runner';
 import { formatProductLabel, getStoreDayKey } from '@/lib/format';
+import { loadSalesClosing } from '@/lib/load-sales-closing';
 import { loadSalesReport } from '@/lib/load-sales-report';
 import { buildReportPdf } from '@/lib/report-pdf';
 import type { ReportPeriod } from '@/lib/report-summary';
+import { buildSalesClosingPdf } from '@/lib/sales-closing-pdf';
+
+/** PDF del reporte de ventas por fechas (efectivo, deliverys, total a entregar, productos y pedidos) desde Ventas. */
+export async function generateSalesClosingPdf(owner: string | undefined, period: ReportPeriod) {
+  return executeAction('reports.generateSalesClosingPdf', async (trace) => {
+    const report = await loadSalesClosing(owner, period);
+    trace.addStep(`reporte-datos:${report.orders.length}-pedidos`);
+
+    const range = [report.period.from, report.period.to].filter(Boolean).join('_a_') || getStoreDayKey();
+    const pdf = await buildSalesClosingPdf(report);
+    trace.addStep('reporte-pdf-generado');
+
+    return { filename: `reporte-ventas-${range}.pdf`, pdf };
+  });
+}
 
 export async function prepareSalesReport(owner: string | undefined, period: ReportPeriod) {
   return executeAction('reports.prepareSalesReport', async () => {
