@@ -29,6 +29,7 @@ import {
 } from '@/lib/labels';
 import { downloadOrdersExcel } from '@/lib/orders-export';
 import { getBalance, getPaidAmount } from '@/lib/payments-view';
+import { normalizeText } from '@/lib/search-text';
 import { DEFAULT_SUMMARY_PERIOD, type SummaryPeriod, buildPeriodSummary, getPeriodRange } from '@/lib/period-summary';
 import type { ShippingRate } from '@/lib/shipping';
 
@@ -116,13 +117,6 @@ function buildMetaParts(order: OrderWithItems, showSeller: boolean): MetaPart[] 
 
   return parts.filter((part): part is MetaPart => part !== null);
 }
-
-/** Minusculas y sin tildes para que "Peru" encuentre "Perú". */
-const normalizeText = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
 
 function buildSearchText(order: OrderWithItems): string {
   return normalizeText(

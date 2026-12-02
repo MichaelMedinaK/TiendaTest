@@ -1,14 +1,14 @@
 'use client';
 
-import { Plus, Route, Trash2 } from 'lucide-react';
+import { Plus, RefreshCw, Route, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { FormEvent, useMemo, useRef, useState, useTransition } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 
 import type { DeliveryMethod, DeliveryStatus, OrderKind, PaymentMethod } from '@prisma/client';
 
 import { quoteDelivery } from '@/actions/delivery-quote';
 import { type OrderWithItems, createOrder, updateOrder } from '@/actions/orders';
-import type { InventoryOwner, InventoryProduct } from '@/actions/products';
+import { type InventoryOwner, type InventoryProduct, getSellableProducts } from '@/actions/products';
 import { FeedbackMessage } from '@/components/ui/FeedbackMessage';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import {
@@ -27,6 +27,8 @@ import {
   PAYMENT_METHOD_LABELS,
   toSelectOptions,
 } from '@/lib/labels';
+
+import { ProductPicker } from './ProductPicker';
 
 interface OrderLine {
   productId: string;
@@ -52,7 +54,7 @@ interface OrderFormProps {
 }
 
 const DELIVERY_METHOD_OPTIONS = toSelectOptions(DELIVERY_METHOD_LABELS);
-const DEFAULT_DELIVERY_METHOD: DeliveryMethod = 'PICKUP';
+const DEFAULT_DELIVERY_METHOD: DeliveryMethod = 'DELIVERY';
 const PAYMENT_METHOD_OPTIONS = toSelectOptions(PAYMENT_METHOD_LABELS);
 const DELIVERY_STATUS_OPTIONS = toSelectOptions(DELIVERY_STATUS_LABELS);
 
@@ -63,6 +65,8 @@ const QUICK_DATES = [
 ];
 
 const LAST_MINUTE_OF_DAY = 23 * 60 + 59;
+/** Minimo entre recargas automaticas de la lista de productos (la recarga manual no tiene limite). */
+const PRODUCTS_REFRESH_INTERVAL_MS = 5000;
 
 /** Suma minutos a una hora "HH:MM" sin pasar de medianoche (el rango horario es de un mismo dia). */
 function addMinutesToTime(time: string, minutes: number): string | null {
@@ -77,10 +81,11 @@ function addMinutesToTime(time: string, minutes: number): string | null {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
-const createEmptyLine = (products: InventoryProduct[]): OrderLine => ({
-  productId: products[0]?.id ?? '',
+/** Linea nueva sin producto: se elige buscando por nombre o codigo. */
+const createEmptyLine = (): OrderLine => ({
+  productId: '',
   quantity: 1,
-  unitPrice: String(products[0]?.price ?? ''),
+  unitPrice: '',
   hasCustomPrice: false,
 });
 
@@ -104,12 +109,16 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
   const isEditing = Boolean(order);
   // La venta usa solo el inventario del vendedor asignado.
   const [sellerId, setSellerId] = useState(order?.sellerId ?? currentUserId ?? '');
+  // Lista de productos propia del formulario: se recarga desde el servidor sin tocar lo que ya se escribio en la venta.
+  const [catalogProducts, setCatalogProducts] = useState(products);
+  const [isRefreshingProducts, setIsRefreshingProducts] = useState(false);
+  const lastRefreshAt = useRef(0);
   const sellerProducts = useMemo(
-    () => (sellerId ? products.filter((product) => product.ownerId === sellerId) : products),
-    [products, sellerId],
+    () => (sellerId ? catalogProducts.filter((product) => product.ownerId === sellerId) : catalogProducts),
+    [catalogProducts, sellerId],
   );
   const [lines, setLines] = useState<OrderLine[]>(
-    order ? createLinesFromOrder(order, products) : [createEmptyLine(sellerProducts)],
+    order ? createLinesFromOrder(order, products) : [createEmptyLine()],
   );
   const [feedback, setFeedback] = useState<{ tone: 'error' | 'success'; message: string } | null>(null);
   const [deliveryMethod, setDeliveryMethod] = useState<DeliveryMethod>(order?.deliveryMethod ?? DEFAULT_DELIVERY_METHOD);
@@ -128,6 +137,44 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
   const isDelivery = isErrand || deliveryMethod === 'DELIVERY';
 
   const productsById = useMemo(() => new Map(sellerProducts.map((product) => [product.id, product])), [sellerProducts]);
+
+  // Devuelve el error si no se pudo recargar. El aviso automatico se omite si hubo una recarga reciente.
+  const refreshProducts = useCallback(async (force: boolean): Promise<string | null> => {
+    if (!force && Date.now() - lastRefreshAt.current < PRODUCTS_REFRESH_INTERVAL_MS) {
+      return null;
+    }
+
+    lastRefreshAt.current = Date.now();
+    setIsRefreshingProducts(true);
+    const result = await getSellableProducts('ALL');
+    setIsRefreshingProducts(false);
+
+    if (!result.success) {
+      return result.error;
+    }
+
+    setCatalogProducts(result.data);
+    return null;
+  }, []);
+
+  useEffect(() => {
+    setCatalogProducts(products);
+  }, [products]);
+
+  // Al abrir el formulario se cargan los productos vigentes: el catalogo pudo cambiar desde que se abrio la pagina.
+  useEffect(() => {
+    void refreshProducts(true);
+  }, [refreshProducts]);
+
+  const handleManualRefresh = async () => {
+    const error = await refreshProducts(true);
+
+    if (error) {
+      toast.error(error);
+    } else {
+      toast.success('Productos actualizados');
+    }
+  };
 
   // Al editar, las unidades que la venta ya tiene reservadas vuelven a estar disponibles para ella (una cancelada no reserva).
   const reservedByProduct = useMemo(
@@ -188,6 +235,16 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
     const formData = new FormData(form);
     setFeedback(null);
 
+    const emptyLineIndex = isErrand ? -1 : lines.findIndex((line) => !line.productId);
+
+    if (emptyLineIndex !== -1) {
+      setFeedback({
+        tone: 'error',
+        message: `Elige el producto de la linea ${emptyLineIndex + 1} o quitala antes de registrar`,
+      });
+      return;
+    }
+
     const input = {
       reference: String(formData.get('reference') ?? ''),
       sellerId,
@@ -234,7 +291,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
         setScheduledFrom('');
         setScheduledTo('');
         setIsPaid(false);
-        setLines([createEmptyLine(sellerProducts)]);
+        setLines([createEmptyLine()]);
         toast.success(`${isErrand ? 'Tramite' : 'Venta'} registrado por ${formatCurrency(result.data.total)}`);
       } else {
         toast.success(`${isErrand ? 'Tramite' : 'Venta'} actualizado`);
@@ -284,7 +341,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
               value={sellerId}
               onChange={(event) => {
                 setSellerId(event.target.value);
-                setLines([createEmptyLine(products.filter((product) => product.ownerId === event.target.value))]);
+                setLines([createEmptyLine()]);
               }}
             >
               {sellers.map((seller) => (
@@ -557,26 +614,22 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
 
           return (
             <div key={index} className="space-y-2 rounded-xl border border-slate-200 p-3">
-              <select
-                aria-label={`Producto ${index + 1}`}
-                className={INPUT_CLASS}
+              <ProductPicker
+                id={`product-${index}`}
+                ariaLabel={`Producto ${index + 1}`}
+                products={sellerProducts}
                 value={line.productId}
-                onChange={(event) => {
-                  const nextProduct = productsById.get(event.target.value);
+                stockOf={(product) => product.stock + (reservedByProduct.get(product.id) ?? 0)}
+                onOpen={() => void refreshProducts(false)}
+                onChange={(productId) => {
+                  const nextProduct = productsById.get(productId);
                   updateLine(index, {
-                    productId: event.target.value,
+                    productId,
                     unitPrice: nextProduct ? String(defaultPriceOf(nextProduct)) : '',
                     hasCustomPrice: false,
                   });
                 }}
-              >
-                {sellerProducts.map((product) => (
-                  <option key={product.id} value={product.id}>
-                    {formatProductLabel(product)} ({formatCurrency(product.price)}) - stock{' '}
-                    {product.stock + (reservedByProduct.get(product.id) ?? 0)}
-                  </option>
-                ))}
-              </select>
+              />
 
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-[8rem] flex-1">
@@ -663,14 +716,29 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
           );
         })}
 
-        <button
-          type="button"
-          className={SECONDARY_BUTTON_CLASS}
-          onClick={() => setLines((currentLines) => [...currentLines, createEmptyLine(sellerProducts)])}
-        >
-          <Plus className="h-4 w-4" />
-          Agregar producto
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={SECONDARY_BUTTON_CLASS}
+            onClick={() => {
+              setLines((currentLines) => [...currentLines, createEmptyLine()]);
+              void refreshProducts(false);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Agregar producto
+          </button>
+          <button
+            type="button"
+            className={SECONDARY_BUTTON_CLASS}
+            disabled={isRefreshingProducts}
+            title="Vuelve a cargar los productos del catalogo sin perder lo que escribiste en la venta"
+            onClick={handleManualRefresh}
+          >
+            <RefreshCw className={`h-4 w-4 ${isRefreshingProducts ? 'animate-spin' : ''}`} />
+            {isRefreshingProducts ? 'Actualizando...' : 'Actualizar productos'}
+          </button>
+        </div>
       </div>
       )}
 
