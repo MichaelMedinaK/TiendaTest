@@ -1,5 +1,4 @@
 import { DeliveryStatus, PaymentStatus } from '@prisma/client';
-import Link from 'next/link';
 
 import { type OrderWithItems, getOrders } from '@/actions/orders';
 import { getProducts } from '@/actions/products';
@@ -10,6 +9,7 @@ import { DELIVERY_STATUS_LABELS, toSelectOptions } from '@/lib/labels';
 import { getCurrentSession } from '@/lib/session';
 import { getShippingRate } from '@/lib/shipping-rate';
 
+import { DashboardFilters } from './DashboardFilters';
 import { QuickAccess } from './QuickAccess';
 import { SalesBoard } from './SalesBoard';
 
@@ -124,35 +124,28 @@ export default async function DashboardPage({
       <header className="space-y-4">
         {session && <QuickAccess role={session.role} />}
 
-        <div className="space-y-2">
-          <nav className="flex flex-wrap gap-2" aria-label="Filtro por fecha">
-            {DAY_FILTERS.map(({ key, label }) => (
-              <ViewTab
-                key={key}
-                href={buildHref(key, statusFilter)}
-                label={label}
-                isActive={dayFilter.key === key}
-              />
-            ))}
-          </nav>
+        <DashboardFilters filters={[
+          {
+            label: 'Fecha',
+            options: DAY_FILTERS.map(({ key, label }) => ({
+              label, href: buildHref(key, statusFilter), selected: key === dayFilter.key,
+            })),
+          },
+          {
+            label: 'Estado',
+            options: [
+              { label: 'Todos los estados', href: buildHref(dayFilter.key, null), selected: !statusFilter },
+              ...STATUS_OPTIONS.map(({ value, label }) => ({
+                label, href: buildHref(dayForStatusLinks, value), selected: value === statusFilter,
+              })),
+            ],
+          },
+        ]} />
 
-          <nav className="flex flex-wrap gap-2" aria-label="Filtro por estado">
-            <ViewTab href={buildHref(dayFilter.key, null)} label="Todos los estados" isActive={!statusFilter} />
-            {STATUS_OPTIONS.map(({ value, label }) => (
-              <ViewTab
-                key={value}
-                href={buildHref(dayForStatusLinks, value)}
-                label={label}
-                isActive={statusFilter === value}
-              />
-            ))}
-          </nav>
-        </div>
-
-        <p className="text-sm text-slate-500">
+        <h1 className="text-base font-semibold text-slate-900">
           {dayFilter.title}
           {statusFilter ? ` - ${DELIVERY_STATUS_LABELS[statusFilter]}` : ''} ordenadas por fecha de entrega ({orders.length})
-        </p>
+        </h1>
       </header>
 
       <SalesBoard
@@ -162,20 +155,5 @@ export default async function DashboardPage({
         showSeller={session?.role === 'ADMIN'}
       />
     </section>
-  );
-}
-
-function ViewTab({ href, label, isActive }: { href: string; label: string; isActive: boolean }) {
-  return (
-    <Link
-      href={href}
-      className={`rounded-full px-4 py-1.5 text-sm font-medium transition ${
-        isActive
-          ? 'bg-indigo-600 text-white shadow-sm'
-          : 'bg-white text-slate-600 ring-1 ring-zinc-200 hover:bg-zinc-100 hover:text-slate-900 dark:ring-zinc-700 dark:hover:bg-zinc-800'
-      }`}
-    >
-      {label}
-    </Link>
   );
 }

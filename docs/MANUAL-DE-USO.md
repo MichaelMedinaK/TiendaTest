@@ -59,6 +59,8 @@ Con la aplicación iniciada (`npm run dev`), entra a http://localhost:3000, escr
 
 Un usuario **STAFF** no ve el enlace **Usuarios** y, si entra por URL directa, recibe el mensaje *"Solo un administrador puede gestionar usuarios"*. El permiso se valida en el servidor, no solo escondiendo el enlace.
 
+En **Inicio**, elige una vista en **Fecha** y filtra por **Estado** con los desplegables. **Pendientes de hoy** usa la fecha programada de entrega o recogida, no la fecha de registro. Si eliges un estado concreto desde **Pendientes de hoy** o **Actuales**, la fecha pasa a **Todas** para incluir también pedidos cerrados. El encabezado muestra cuántas ventas coinciden y cada fecha aparece una sola vez, encima de sus tarjetas.
+
 ---
 
 ## 3. Mi cuenta — cambiar tu propia clave

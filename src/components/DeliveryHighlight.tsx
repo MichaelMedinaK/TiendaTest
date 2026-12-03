@@ -11,9 +11,9 @@ type HighlightOrder = Pick<OrderWithItems,
 >;
 
 /** Direccion, horario y monto a cobrar de la entrega con letra grande: es lo primero que se consulta al salir a entregar. */
-export function DeliveryHighlight({ order }: { order: HighlightOrder }) {
+export function DeliveryHighlight({ order, showDate = true }: { order: HighlightOrder; showDate?: boolean }) {
   const { address } = order;
-  const schedule = formatSchedule(order);
+  const schedule = formatSchedule(order, showDate);
   const amount = formatExtraAmount(order);
   const canPrintLabel = order.deliveryMethod === 'DELIVERY' && OPEN_DELIVERY_STATUSES.includes(order.deliveryStatus);
 

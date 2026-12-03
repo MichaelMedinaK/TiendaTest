@@ -78,15 +78,16 @@ export function formatScheduleDay(scheduledDate: Date): string {
   return `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}/${isoDate.slice(2, 4)}`;
 }
 
-/** Texto del horario ("29/10/26 14:00 - 16:00"), o null si la venta no tiene fecha. */
-export function formatSchedule({ scheduledDate, scheduledFrom, scheduledTo }: Schedule): string | null {
+/** Horario programado; si la fecha ya encabeza el grupo, se puede mostrar solo el rango de horas. */
+export function formatSchedule({ scheduledDate, scheduledFrom, scheduledTo }: Schedule, includeDate = true): string | null {
   if (!scheduledDate) {
     return null;
   }
 
+  const hours = scheduledFrom && scheduledTo ? `${scheduledFrom} - ${scheduledTo}` : null;
+  if (!includeDate) return hours;
   const day = formatScheduleDay(scheduledDate);
-
-  return scheduledFrom && scheduledTo ? `${day} ${scheduledFrom} - ${scheduledTo}` : day;
+  return hours ? `${day} ${hours}` : day;
 }
 
 /** "Monto a cobrar S/ 72.00" en un tramite: el total real (monto del tramite + envio), o null si no es un tramite. */

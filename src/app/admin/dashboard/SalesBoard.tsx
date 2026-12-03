@@ -17,6 +17,7 @@ import { BADGE_CLASS, CARD_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS }
 import { NEW_SALE_ANCHOR } from '@/lib/constants';
 import { formatCurrency, formatScheduleDay, formatShipping, formatUserLabel } from '@/lib/format';
 import { DELIVERY_METHOD_LABELS, DELIVERY_STATUS_LABELS, ORDER_KIND_LABELS, toSelectOptions } from '@/lib/labels';
+import { normalizeText } from '@/lib/search-text';
 import type { ShippingRate } from '@/lib/shipping';
 
 import { OrderForm } from '../ventas/OrderForm';
@@ -90,8 +91,8 @@ export function SalesBoard({
           </h2>
 
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {group.orders.map((order) =>
-              editingOrderId === order.id ? (
+            {group.orders.map((order) => {
+              if (editingOrderId === order.id) return (
                 <div key={order.id} className="md:col-span-2 xl:col-span-3">
                   <OrderForm
                     products={products}
@@ -100,26 +101,31 @@ export function SalesBoard({
                     onFinished={() => setEditingOrderId(null)}
                   />
                 </div>
-              ) : (
+              );
+
+              const isErrand = order.kind === 'ERRAND';
+              const reference = normalizeText(order.reference.trim());
+              const showReference = reference !== 'venta' && !(isErrand && reference === 'tramite');
+              const shipping = formatShipping(order);
+              return (
               <article key={order.id} className={`${CARD_CLASS} space-y-3`}>
-                <header className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-semibold text-slate-900">{order.reference}</h3>
-                    {showSeller && <p className="text-xs text-slate-500">Vendedor: {formatUserLabel(order.seller)}</p>}
-                  </div>
-                  <p className="shrink-0 text-base font-bold text-brand-800">{formatCurrency(order.total)}</p>
-                </header>
-
-                <DeliveryHighlight order={order} />
-
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   <span className={`${BADGE_CLASS} bg-indigo-100 uppercase tracking-wide text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300`}>
-                    {order.kind === 'ERRAND' ? ORDER_KIND_LABELS.ERRAND : DELIVERY_METHOD_LABELS[order.deliveryMethod]}
+                    {isErrand ? ORDER_KIND_LABELS.ERRAND : DELIVERY_METHOD_LABELS[order.deliveryMethod]}
                   </span>
-                  {formatShipping(order) && <span className="text-xs text-slate-500">{formatShipping(order)}</span>}
+                  {showReference && (
+                    <span className="break-words font-medium text-slate-900">{order.reference}</span>
+                  )}
+                  {!isErrand && <strong className="ml-auto text-brand-800">{formatCurrency(order.total)}</strong>}
+                </div>
+                <div className="flex flex-wrap gap-x-3 text-xs text-slate-500 empty:hidden">
+                  {showSeller && <span>Vendedor: {formatUserLabel(order.seller)}</span>}
+                  {shipping && <span>{shipping}</span>}
                 </div>
 
-                <OrderItemsList items={order.items} />
+                <DeliveryHighlight order={order} showDate={false} />
+
+                {!isErrand && <OrderItemsList items={order.items} />}
 
                 <div className="space-y-3 border-t border-brand-100 pt-3">
                   <PaymentsControl order={order} />
@@ -134,13 +140,13 @@ export function SalesBoard({
                   </div>
                 </div>
 
-                <button type="button" className={`${SECONDARY_BUTTON_CLASS} w-full`} onClick={() => setEditingOrderId(order.id)}>
+                <button type="button" aria-label={`Editar ${order.reference}`} className={`${SECONDARY_BUTTON_CLASS} w-full`} onClick={() => setEditingOrderId(order.id)}>
                   <Pencil className="h-4 w-4" />
-                  Modificar venta
+                  Editar
                 </button>
               </article>
-              ),
-            )}
+              );
+            })}
           </div>
         </section>
       ))}
