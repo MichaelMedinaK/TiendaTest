@@ -6,6 +6,7 @@ import { ROLE_HOME_ROUTE } from '@/lib/permissions';
 import { getCurrentSession } from '@/lib/session';
 import { getSettingDefinition, readSettings, SETTING_KEYS } from '@/lib/settings';
 
+import { LabelTemplateForm } from './LabelTemplateForm';
 import { type SettingField, SettingsForm } from './SettingsForm';
 
 export const dynamic = 'force-dynamic';
@@ -44,6 +45,7 @@ export default async function SettingsPage() {
       </header>
 
       <SettingsForm fields={fields} />
+      <LabelTemplateForm />
     </section>
   );
 }

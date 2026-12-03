@@ -7,6 +7,7 @@ import { generateSalesClosingPdf } from '@/actions/reports';
 import type { InventoryOwner } from '@/actions/products';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CARD_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
+import { downloadPdf } from '@/lib/download-pdf';
 import { formatUserLabel, getStoreDayKey } from '@/lib/format';
 
 interface SalesReportPanelProps {
@@ -28,18 +29,6 @@ const PRESETS = [
 ];
 
 const CHIP_CLASS = 'rounded-full border px-3 py-1 text-xs font-medium transition';
-
-function downloadPdf(filename: string, bytes: Uint8Array): void {
-  const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Se libera despues para no cortar la descarga en navegadores que la inician de forma asincrona.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /** Reporte de ventas por fechas en PDF: efectivo, deliverys, total a entregar, productos que salieron y pedidos. */
 export function SalesReportPanel({ sellers, initialRange, onClose }: SalesReportPanelProps) {

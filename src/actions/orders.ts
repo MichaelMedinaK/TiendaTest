@@ -7,7 +7,6 @@ import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
-import { OPEN_DELIVERY_STATUSES } from '@/lib/constants';
 import { calculateShippingPrice, type ShippingRate } from '@/lib/shipping';
 import { getShippingRate } from '@/lib/shipping-rate';
 import { OrderNotFoundError, ValidationError } from '@/lib/errors';
@@ -16,7 +15,7 @@ import { applyStockChange } from '@/lib/inventory-movements';
 import { effectiveCostPrice, effectiveSalePrice } from '@/lib/inventory-prices';
 import { assertOwnsInventory, resolveActingOwnerId, resolveOwnerFilter } from '@/lib/inventory-scope';
 import type { SessionPayload } from '@/lib/jwt';
-import { assertCanHandleOrder, canHandleAnyOrder } from '@/lib/order-access';
+import { assertCanHandleOrder, canHandleAnyOrder, openDeliveriesFor } from '@/lib/order-access';
 import { ORDER_WITH_ITEMS } from '@/lib/order-include';
 import { refreshPaymentStatus } from '@/lib/payments';
 import { INVENTORY_ROLES } from '@/lib/permissions';
@@ -108,11 +107,7 @@ export async function getDeliveries(): Promise<ActionResult<OrderWithItems[]>> {
     const session = await requireSession();
 
     const deliveries = await prisma.order.findMany({
-      where: {
-        deliveryMethod: DeliveryMethod.DELIVERY,
-        deliveryStatus: { in: OPEN_DELIVERY_STATUSES },
-        ...(canHandleAnyOrder(session) ? {} : { sellerId: session.userId }),
-      },
+      where: openDeliveriesFor(session),
       include: ORDER_WITH_ITEMS,
       orderBy: [
         { scheduledDate: { sort: 'asc', nulls: 'last' } },

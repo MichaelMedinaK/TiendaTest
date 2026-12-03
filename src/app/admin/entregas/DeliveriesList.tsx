@@ -13,6 +13,8 @@ import { CARD_CLASS } from '@/components/ui/styles';
 import { formatDateTime, formatExtraAmount, formatSchedule, formatShipping } from '@/lib/format';
 import { DELIVERY_STATUS_LABELS, ORDER_KIND_LABELS, PAYMENT_METHOD_LABELS, toSelectOptions } from '@/lib/labels';
 
+import { DeliveryLabel } from './DeliveryLabel';
+
 const DELIVERY_STATUS_OPTIONS = toSelectOptions(DELIVERY_STATUS_LABELS);
 const PAYMENT_METHOD_OPTIONS = toSelectOptions(PAYMENT_METHOD_LABELS);
 
@@ -49,6 +51,7 @@ export function DeliveriesList({ deliveries }: { deliveries: OrderWithItems[] })
           </header>
 
           <DeliveryHighlight address={order.address} schedule={formatSchedule(order)} amount={formatExtraAmount(order)} />
+          <DeliveryLabel orderId={order.id} address={order.address} />
 
           {formatShipping(order) && <p className="text-sm font-medium text-brand-800">{formatShipping(order)}</p>}
 
