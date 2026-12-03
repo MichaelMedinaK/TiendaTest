@@ -15,7 +15,7 @@ import { PaymentsControl } from '@/components/PaymentsControl';
 import { StatusSelect } from '@/components/StatusSelect';
 import { BADGE_CLASS, CARD_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
 import { NEW_SALE_ANCHOR } from '@/lib/constants';
-import { formatCurrency, formatExtraAmount, formatSchedule, formatScheduleDay, formatShipping, formatUserLabel } from '@/lib/format';
+import { formatCurrency, formatScheduleDay, formatShipping, formatUserLabel } from '@/lib/format';
 import { DELIVERY_METHOD_LABELS, DELIVERY_STATUS_LABELS, ORDER_KIND_LABELS, toSelectOptions } from '@/lib/labels';
 import type { ShippingRate } from '@/lib/shipping';
 
@@ -110,7 +110,7 @@ export function SalesBoard({
                   <p className="shrink-0 text-base font-bold text-brand-800">{formatCurrency(order.total)}</p>
                 </header>
 
-                <DeliveryHighlight address={order.address} schedule={formatSchedule(order)} amount={formatExtraAmount(order)} />
+                <DeliveryHighlight order={order} />
 
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className={`${BADGE_CLASS} bg-indigo-100 uppercase tracking-wide text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300`}>

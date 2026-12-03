@@ -17,7 +17,7 @@ export function DeliveryLabel({ orderId, address }: { orderId: string; address: 
   }
 
   return (
-    <form className="space-y-2" onSubmit={(event) => {
+    <form className="space-y-2 text-sm font-normal" onSubmit={(event) => {
       event.preventDefault();
       const value = new FormData(event.currentTarget).get('address');
       if (typeof value !== 'string') return toast.error('Falta la direccion de la etiqueta');

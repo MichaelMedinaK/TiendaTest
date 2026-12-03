@@ -1,15 +1,23 @@
 import { Banknote, CalendarClock, MapPin } from 'lucide-react';
 
-interface DeliveryHighlightProps {
-  address: string | null;
-  schedule: string | null;
-  /** Texto del monto a cobrar en la entrega (tramites). */
-  amount?: string | null;
-}
+import type { OrderWithItems } from '@/actions/orders';
+import { OPEN_DELIVERY_STATUSES } from '@/lib/constants';
+import { formatExtraAmount, formatSchedule } from '@/lib/format';
+
+import { DeliveryLabel } from './DeliveryLabel';
+
+type HighlightOrder = Pick<OrderWithItems,
+  'id' | 'address' | 'deliveryMethod' | 'deliveryStatus' | 'scheduledDate' | 'scheduledFrom' | 'scheduledTo' | 'extraAmount' | 'total'
+>;
 
 /** Direccion, horario y monto a cobrar de la entrega con letra grande: es lo primero que se consulta al salir a entregar. */
-export function DeliveryHighlight({ address, schedule, amount = null }: DeliveryHighlightProps) {
-  if (!address && !schedule && !amount) {
+export function DeliveryHighlight({ order }: { order: HighlightOrder }) {
+  const { address } = order;
+  const schedule = formatSchedule(order);
+  const amount = formatExtraAmount(order);
+  const canPrintLabel = order.deliveryMethod === 'DELIVERY' && OPEN_DELIVERY_STATUSES.includes(order.deliveryStatus);
+
+  if (!address && !schedule && !amount && !canPrintLabel) {
     return null;
   }
 
@@ -33,6 +41,7 @@ export function DeliveryHighlight({ address, schedule, amount = null }: Delivery
           <span>{amount}</span>
         </p>
       )}
+      {canPrintLabel && <DeliveryLabel orderId={order.id} address={address} />}
     </div>
   );
 }

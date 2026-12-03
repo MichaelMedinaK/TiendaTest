@@ -237,7 +237,7 @@ Si un cambio falla, el desplegable vuelve solo a su valor anterior y muestra el 
 
 **Una sola vez, como administrador:** en **Parámetros → Etiqueta de envío**, selecciona el PDF original `etiquetas_20-Nov.pdf` y pulsa **Guardar plantilla**. Solo se guarda la primera página, sin la dirección original. No se suben las otras cinco páginas.
 
-En **Entregas**, pulsa **Descargar etiqueta** en un domicilio **Nuevo**, **Empacado** o **En camino**. Revisa la dirección, corrígela si hace falta y pulsa **Descargar PDF**. Imprime la única página a **tamaño real (100 %)**. La edición solo afecta a esa descarga: no cambia la dirección guardada en la venta.
+En **Inicio** o **Entregas**, pulsa **Descargar etiqueta** dentro del cuadro de la dirección de un domicilio **Nuevo**, **Empacado** o **En camino**. También está disponible para los trámites. Revisa la dirección, corrígela si hace falta y pulsa **Descargar PDF**. Imprime la única página a **tamaño real (100 %)**. La edición solo afecta a esa descarga: no cambia la dirección guardada en la venta.
 
 El destinatario, la referencia, la fecha, los números de envío y el **QR son los de la plantilla**, no los de la venta. No es una nueva guía de la transportadora. Si la dirección no cabe, se pide abreviarla en lugar de imprimirla cortada.
 
