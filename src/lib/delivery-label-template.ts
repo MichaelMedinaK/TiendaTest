@@ -1,8 +1,17 @@
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream, PDFRef } from 'pdf-lib';
 
-/** La primera pagina del modelo es una unica imagen RGB. Se quitan los pixeles originales,
- * no se tapa la direccion con un rectangulo que se podria retirar despues. */
-export async function prepareDeliveryLabelTemplate(source: ArrayBuffer): Promise<Uint8Array> {
+// Rectangulos en pixeles de la primera pagina (1206 x 1719), con origen arriba a la izquierda.
+const FIELDS_TO_CLEAR = [
+  [184, 77, 1152, 230],    // Calle superior, localidad, venta y envio.
+  [618, 344, 1148, 417],   // Fecha a la derecha de "Entrega:".
+  [627, 460, 1152, 968],   // CP, ciudad y barrio junto al QR.
+  [258, 1136, 1152, 1195], // Direccion inferior, conservando el rotulo.
+  [66, 1380, 1164, 1630],  // Barrio y destinatario, incluidos sus rotulos.
+] as const;
+
+/** Sirve tanto para el PDF original como para la plantilla anterior de una sola pagina.
+ * Se borran los pixeles de la imagen, no se ocultan bajo texto o rectangulos superpuestos. */
+export async function prepareDeliveryLabelTemplate(source: ArrayBuffer | Uint8Array): Promise<Uint8Array> {
   const original = await PDFDocument.load(source, { updateMetadata: false });
   const template = await PDFDocument.create({ updateMetadata: false });
   const [page] = await template.copyPages(original, [0]);
@@ -17,8 +26,10 @@ export async function prepareDeliveryLabelTemplate(source: ArrayBuffer): Promise
 
   const pixels = decodePDFRawStream(image).decode();
   if (pixels.length !== 1206 * 1719 * 3) throw new Error('La imagen de la etiqueta no tiene el formato esperado');
-  for (let y = 1136; y < 1195; y++) {
-    pixels.fill(255, (1206 * y + 258) * 3, (1206 * y + 1152) * 3);
+  for (const [left, top, right, bottom] of FIELDS_TO_CLEAR) {
+    for (let y = top; y < bottom; y++) {
+      pixels.fill(255, (1206 * y + left) * 3, (1206 * y + right) * 3);
+    }
   }
   const clean = template.context.flateStream(pixels, {
     Type: 'XObject', Subtype: 'Image', Width: 1206, Height: 1719, BitsPerComponent: 8,

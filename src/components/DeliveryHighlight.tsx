@@ -41,7 +41,7 @@ export function DeliveryHighlight({ order, showDate = true }: { order: Highlight
           <span>{amount}</span>
         </p>
       )}
-      {canPrintLabel && <DeliveryLabel orderId={order.id} address={address} />}
+      {canPrintLabel && <DeliveryLabel orderId={order.id} />}
     </div>
   );
 }

@@ -5,13 +5,11 @@ import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFRawStream, Stand
 import { buildDeliveryLabelPdf } from '../src/lib/delivery-label-pdf';
 import { prepareDeliveryLabelTemplate } from '../src/lib/delivery-label-template';
 
-test('la plantilla conserva solo la primera pagina y borra la direccion de la imagen, no solo de la vista', async () => {
+test('la plantilla borra los campos de la propia imagen sin quitar el QR, rotulos ni referencia', async () => {
   const source = await PDFDocument.create();
   const first = source.addPage([283.4646, 404.0428]);
-  const pixels = new Uint8Array(1206 * 1719 * 3).fill(255);
+  const pixels = new Uint8Array(1206 * 1719 * 3);
   const mark = (x: number, y: number) => (y * 1206 + x) * 3;
-  for (const x of [235, 280, 420]) pixels[mark(x, 1150)] = 0;
-  pixels[mark(280, 1285)] = 0;
   const image = source.context.flateStream(pixels, {
     Type: 'XObject', Subtype: 'Image', Width: 1206, Height: 1719, BitsPerComponent: 8, ColorSpace: 'DeviceRGB',
   });
@@ -26,17 +24,22 @@ test('la plantilla conserva solo la primera pagina y borra la direccion de la im
   const clean = doc.getPage(0).node.normalizedEntries().XObject.lookup(name);
   assert.ok(clean instanceof PDFRawStream);
   const decoded = decodePDFRawStream(clean).decode();
-  assert.equal(decoded[mark(235, 1150)], 0);
-  assert.equal(decoded[mark(280, 1285)], 0);
-  assert.equal(decoded[mark(280, 1150)], 255);
-  assert.equal(decoded[mark(420, 1150)], 255);
+  for (const [x, y] of [[250, 100], [200, 150], [240, 200], [850, 200], [875, 380],
+    [890, 615], [895, 682], [895, 810], [420, 1150], [100, 1435], [620, 1560]]) {
+    assert.equal(decoded[mark(x, y)], 255, `Campo eliminado: ${x}, ${y}`);
+  }
+  for (const [x, y] of [[80, 80], [250, 55], [300, 290], [210, 385], [410, 720],
+    [400, 1030], [235, 1150], [280, 1285], [10, 1450]]) {
+    assert.equal(decoded[mark(x, y)], 0, `Elemento conservado: ${x}, ${y}`);
+  }
 });
 
-test('imprime la direccion corregida completa, en varias lineas y sin invadir la referencia', async () => {
+test('imprime la direccion guardada completa en las dos cajas, Capital Federal y la fecha local de descarga', async () => {
   const blank = await PDFDocument.create();
   blank.addPage([283.4646, 404.0428]);
   const address = 'Calle del Parque 123, edificio Norte, departamento 456, entrada por la segunda puerta del patio';
-  const pdf = await PDFDocument.load(await buildDeliveryLabelPdf(await blank.save(), address));
+  const instant = new Date('2027-01-01T01:30:00Z');
+  const pdf = await PDFDocument.load(await buildDeliveryLabelPdf(await blank.save(), address, instant));
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const content = pdf.getPage(0).node.Contents();
   assert.ok(content instanceof PDFArray);
@@ -45,15 +48,23 @@ test('imprime la direccion corregida completa, en varias lineas y sin invadir la
     assert.ok(stream instanceof PDFRawStream);
     return Buffer.from(decodePDFRawStream(stream).decode()).toString('ascii');
   }).join('\n');
-  const lines = [...ops.matchAll(/\/Helvetica-\d+ ([\d.]+) Tf\s+\d+ TL\s+1 0 0 1 ([\d.]+) ([\d.]+) Tm\s+<([0-9A-F]+)> Tj/g)];
-  assert.ok(lines.length > 1);
-  const printed = lines.map(([, size, x, y, hex]) => {
-    const text = Buffer.from(hex, 'hex').toString('latin1');
-    assert.ok(Number(x) + font.widthOfTextAtSize(text, Number(size)) <= 271);
-    assert.ok(Number(y) > 107 && Number(y) < 135);
-    return text;
+  const lines = [...ops.matchAll(/\/Helvetica(?:-Bold)?-\d+ ([\d.]+) Tf\s+\d+ TL\s+1 0 0 1 ([\d.]+) ([\d.]+) Tm\s+<([0-9A-F]+)> Tj/g)]
+    .map(([, size, x, y, hex]) => ({
+      size: Number(size), x: Number(x), y: Number(y), text: Buffer.from(hex, 'hex').toString('latin1'),
+    }));
+  const cities = lines.filter(({ text }) => text === 'Capital Federal');
+  assert.equal(cities.length, 2);
+  assert.ok(cities.some(({ y }) => y > 347) && cities.some(({ x, y }) => x > 145 && y > 180 && y < 300));
+  assert.ok(lines.some(({ text, y }) => text === '31/12/2026' && y > 305 && y < 320));
+  const streetLines = lines.filter(({ text }) => text !== 'Capital Federal' && text !== '31/12/2026');
+  streetLines.forEach(({ size, x, text }) => {
+    assert.ok(x + font.widthOfTextAtSize(text, size) <= 271);
   });
-  assert.equal(printed.join(' '), address);
+  for (const [bottom, top] of [[360, 386], [108, 138]]) {
+    const street = streetLines.filter(({ y }) => y >= bottom && y < top);
+    assert.ok(street.length > 1);
+    assert.equal(street.map(({ text }) => text).join(' '), address);
+  }
 });
 
 test('no descarga una etiqueta vacia, ilegible o con caracteres sustituidos', async () => {

@@ -19,7 +19,6 @@ import {
   formatProductLabel,
   formatSchedule,
   formatUserLabel,
-  toStoreDay,
 } from '@/lib/format';
 import {
   DELIVERY_METHOD_LABELS,
@@ -30,9 +29,11 @@ import {
 import { downloadOrdersExcel } from '@/lib/orders-export';
 import { getBalance, getPaidAmount } from '@/lib/payments-view';
 import { normalizeText } from '@/lib/search-text';
-import { DEFAULT_SUMMARY_PERIOD, type SummaryPeriod, buildPeriodSummary, getPeriodRange } from '@/lib/period-summary';
+import { DEFAULT_SUMMARY_PERIOD, type DayRange, type SummaryPeriod, buildPeriodSummary, getPeriodRange } from '@/lib/period-summary';
+import { inReportPeriod } from '@/lib/report-closing';
 import type { ShippingRate } from '@/lib/shipping';
 
+import { DeleteSalesByDateDialog } from './DeleteSalesByDateDialog';
 import { OrderForm } from './OrderForm';
 import { PeriodSummary } from './PeriodSummary';
 import { SalesReportPanel } from './SalesReportPanel';
@@ -159,6 +160,7 @@ export function OrdersTable({
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [isReportOpen, setIsReportOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDeleting, startDeleting] = useTransition();
   const columnCount = canBulkDelete ? COLUMN_COUNT + 1 : COLUMN_COUNT;
@@ -184,10 +186,7 @@ export function OrdersTable({
   );
   const dateRange = dateFrom !== '' && dateTo !== '' ? { from: dateFrom, to: dateTo } : null;
   const visibleOrders = dateRange
-    ? summaryOrders.filter((order) => {
-        const day = toStoreDay(new Date(order.createdAt));
-        return day >= dateRange.from && day <= dateRange.to;
-      })
+    ? summaryOrders.filter((order) => inReportPeriod(order.createdAt, dateRange))
     : summaryOrders;
   const isFiltered = paymentFilter !== ALL || deliveryFilter !== ALL || normalizedSearch !== '';
 
@@ -218,11 +217,12 @@ export function OrdersTable({
       return next;
     });
 
-  const handleBulkDelete = async () => {
-    const count = selectedOrders.length;
+  const handleBulkDelete = async (ids: string[], range?: DayRange) => {
+    const count = ids.length;
+    const period = !range ? '' : range.from === range.to ? ` del ${range.from}` : ` del ${range.from} al ${range.to}`;
     const confirmed = await feedback.confirm({
       title: `Eliminar ${count} ${count === 1 ? 'venta' : 'ventas'}`,
-      message: `Se eliminaran ${count} ${count === 1 ? 'venta' : 'ventas'} y el stock de cada una volvera al inventario. Esta accion no se puede deshacer.`,
+      message: `Se borraran las ventas seleccionadas${period} y sus cobros. Las unidades descontadas volveran al inventario. Esta accion no se puede deshacer.`,
       confirmLabel: `Eliminar ${count}`,
     });
 
@@ -231,7 +231,7 @@ export function OrdersTable({
     }
 
     startDeleting(async () => {
-      const result = await deleteOrders(selectedOrders.map((order) => order.id));
+      const result = await deleteOrders(ids);
 
       if (!result.success) {
         feedback.error(result.error);
@@ -315,10 +315,24 @@ export function OrdersTable({
             <FileText className="h-4 w-4" />
             Reporte PDF
           </button>
+          {canBulkDelete && (
+            <button type="button" aria-haspopup="dialog" disabled={isDeleting} onClick={() => setIsDeleteDialogOpen(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-500/40 px-3 text-sm font-medium text-rose-700 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300">
+              <Trash2 className="h-4 w-4" /> Borrar ventas por fecha
+            </button>
+          )}
         </div>
       </div>
 
       {isReportOpen && <SalesReportPanel sellers={sellers} initialRange={dateRange} onClose={() => setIsReportOpen(false)} />}
+      {canBulkDelete && isDeleteDialogOpen && (
+        <DeleteSalesByDateDialog
+          orders={summaryOrders}
+          initialRange={dateRange}
+          onCancel={() => setIsDeleteDialogOpen(false)}
+          onReview={(ids, range) => { setIsDeleteDialogOpen(false); void handleBulkDelete(ids, range); }}
+        />
+      )}
 
       {canBulkDelete && selectedOrders.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-2">
@@ -339,7 +353,7 @@ export function OrdersTable({
               type="button"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-60"
               disabled={isDeleting}
-              onClick={handleBulkDelete}
+              onClick={() => handleBulkDelete(selectedOrders.map((order) => order.id))}
             >
               <Trash2 className="h-4 w-4" />
               {isDeleting ? 'Eliminando...' : `Eliminar ${selectedOrders.length}`}

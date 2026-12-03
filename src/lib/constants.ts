@@ -4,6 +4,9 @@ import type { DeliveryStatus } from '@prisma/client';
 /** Umbral de stock bajo usado por el dashboard y el inventario. */
 export const LOW_STOCK_THRESHOLD = 5;
 
+/** Maximo de ventas por eliminacion en bloque (una sola transaccion). */
+export const MAX_BULK_DELETE = 200;
+
 /** Estados de envio en los que la venta sigue en curso (aun no se entrega ni se cancela). */
 export const OPEN_DELIVERY_STATUSES: DeliveryStatus[] = ['PENDING', 'PACKED', 'IN_TRANSIT'];
 

@@ -208,6 +208,10 @@ Los pedidos listados son los registrados dentro del rango; el efectivo y los del
 
 En la fila de la venta pulsa **Eliminar** y confirma. La venta se borra y sus unidades vuelven al inventario.
 
+**Para borrar varias por fecha (solo ADMIN):** en **Ventas → Historial de ventas**, pulsa **Borrar ventas por fecha**. En la ventana, elige **Desde** y deja **Hasta** vacío para ver un solo día, o indica el último día del rango. Se usa la fecha de registro en la zona horaria de la tienda y se mantienen la búsqueda y los filtros de pago y envío.
+
+Marca las ventas que quieras borrar (hasta 200), pulsa **Continuar** y revisa la cantidad antes de confirmar **Eliminar**. Cambiar las fechas limpia la selección. Cancelar no borra nada. La eliminación definitiva también borra los cobros asociados y devuelve al inventario las unidades que seguían descontadas.
+
 ### Cobros (pago total o parcial)
 
 El estado del pago **no se edita a mano**: se calcula con los cobros registrados. Pulsa **Cobros** en una venta (en Ventas, Inicio o Entregas) para ver el detalle:
@@ -237,11 +241,11 @@ Si un cambio falla, el desplegable vuelve solo a su valor anterior y muestra el 
 
 ### Descargar una etiqueta de envío
 
-**Una sola vez, como administrador:** en **Parámetros → Etiqueta de envío**, selecciona el PDF original `etiquetas_20-Nov.pdf` y pulsa **Guardar plantilla**. Solo se guarda la primera página, sin la dirección original. No se suben las otras cinco páginas.
+**Una sola vez, como administrador:** en **Parámetros → Etiqueta de envío**, selecciona el PDF original `etiquetas_20-Nov.pdf` y pulsa **Guardar plantilla**. Solo se sube la primera página con los campos que cambian o se eliminan ya borrados. Si la tienda ya tiene la plantilla anterior, no es necesario volver a subirla.
 
-En **Inicio** o **Entregas**, pulsa **Descargar etiqueta** dentro del cuadro de la dirección de un domicilio **Nuevo**, **Empacado** o **En camino**. También está disponible para los trámites. Revisa la dirección, corrígela si hace falta y pulsa **Descargar PDF**. Imprime la única página a **tamaño real (100 %)**. La edición solo afecta a esa descarga: no cambia la dirección guardada en la venta.
+En **Inicio** o **Entregas**, pulsa **Descargar etiqueta** dentro del cuadro de la dirección de un domicilio **Nuevo**, **Empacado** o **En camino**. También está disponible para los trámites. El PDF se descarga directamente con la dirección ya guardada en el pedido; no hace falta volver a escribirla. Si la dirección es incorrecta, edítala en la venta antes de descargar. Imprime la única página a **tamaño real (100 %)**.
 
-El destinatario, la referencia, la fecha, los números de envío y el **QR son los de la plantilla**, no los de la venta. No es una nueva guía de la transportadora. Si la dirección no cabe, se pide abreviarla en lugar de imprimirla cortada.
+La calle de la cabecera y el campo **Dirección** muestran la misma dirección del pedido. La localidad es **Capital Federal** y la fecha es la de la descarga (hora de Buenos Aires). No se imprimen el código postal, los números de venta o envío, el barrio ni el destinatario. La referencia y el **QR siguen siendo los del ejemplo**: no es una nueva guía de la transportadora. Si la dirección no cabe, se pide abreviarla en el pedido en lugar de imprimirla cortada.
 
 ---
 

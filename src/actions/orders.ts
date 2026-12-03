@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
+import { MAX_BULK_DELETE } from '@/lib/constants';
 import { calculateShippingPrice, type ShippingRate } from '@/lib/shipping';
 import { getShippingRate } from '@/lib/shipping-rate';
 import { OrderNotFoundError, ValidationError } from '@/lib/errors';
@@ -32,7 +33,6 @@ import {
 } from '@/lib/validation';
 
 const SALES_ROUTE = '/admin/ventas';
-const MAX_BULK_DELETE = 200;
 // Editar una venta hace varias consultas secuenciales; con la latencia de Supabase el limite de 5 s no alcanza.
 const ORDER_TRANSACTION_TIMEOUT_MS = 20_000;
 const INVENTORY_ROUTE = '/admin/inventario';

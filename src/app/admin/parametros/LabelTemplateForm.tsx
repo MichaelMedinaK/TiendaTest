@@ -37,7 +37,7 @@ export function LabelTemplateForm() {
       });
     }}>
       <h2 className="text-lg font-semibold">Etiqueta de envio</h2>
-      <p className="text-sm text-slate-500">Carga el ejemplo una sola vez para toda la tienda. Solo se guarda la primera pagina, sin la direccion original.</p>
+      <p className="text-sm text-slate-500">Carga el ejemplo una sola vez. Si ya hay una plantilla, no necesitas volver a subirla.</p>
       <label className={LABEL_CLASS}>
         PDF original (etiquetas_20-Nov.pdf)
         <input type="file" name="source" accept="application/pdf,.pdf" required disabled={pending} className={INPUT_CLASS} />
