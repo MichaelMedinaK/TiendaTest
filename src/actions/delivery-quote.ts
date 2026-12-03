@@ -2,6 +2,7 @@
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
+import { locationFromGeocoding, type DeliveryLocation } from '@/lib/delivery-location';
 import { ServiceUnavailableError, ValidationError } from '@/lib/errors';
 import { INVENTORY_ROLES } from '@/lib/permissions';
 import { requireRole } from '@/lib/session';
@@ -30,6 +31,7 @@ export interface DeliveryQuote {
   minPrice: number;
   /** Direccion tal como la resolvio el buscador, para confirmar que ubico el lugar correcto. */
   destination: string;
+  location: DeliveryLocation;
   originLabel: string;
 }
 
@@ -55,6 +57,7 @@ export async function quoteDelivery(address: string): Promise<ActionResult<Deliv
       ratePerKm: shippingRate.ratePerKm,
       minPrice: shippingRate.minPrice,
       destination: destination.displayName,
+      location: destination.location,
       originLabel,
     };
   });
@@ -154,11 +157,12 @@ function buildSearchQueries(address: string): string[] {
   return [...new Set(queries.filter(Boolean))];
 }
 
-async function searchAddress(query: string): Promise<{ lat: string; lon: string; display_name: string } | undefined> {
+async function searchAddress(query: string) {
   const url = new URL(GEOCODING_URL);
   url.searchParams.set('q', query);
   url.searchParams.set('format', 'jsonv2');
   url.searchParams.set('limit', '1');
+  url.searchParams.set('addressdetails', '1');
 
   const countryCodes = process.env.GEOCODING_COUNTRY_CODES?.trim();
 
@@ -166,11 +170,16 @@ async function searchAddress(query: string): Promise<{ lat: string; lon: string;
     url.searchParams.set('countrycodes', countryCodes);
   }
 
-  const results = await fetchJson<{ lat: string; lon: string; display_name: string }[]>(url);
+  const results = await fetchJson<{
+    lat: string;
+    lon: string;
+    display_name: string;
+    address?: Parameters<typeof locationFromGeocoding>[0];
+  }[]>(url);
   return results[0];
 }
 
-async function geocodeAddress(address: string): Promise<{ coordinates: Coordinates; displayName: string }> {
+async function geocodeAddress(address: string): Promise<{ coordinates: Coordinates; displayName: string; location: DeliveryLocation }> {
   const queries = buildSearchQueries(address);
 
   for (const [index, query] of queries.entries()) {
@@ -184,7 +193,7 @@ async function geocodeAddress(address: string): Promise<{ coordinates: Coordinat
     const lng = Number(match?.lon);
 
     if (match && Number.isFinite(lat) && Number.isFinite(lng)) {
-      return { coordinates: { lat, lng }, displayName: match.display_name };
+      return { coordinates: { lat, lng }, displayName: match.display_name, location: locationFromGeocoding(match.address) };
     }
   }
 

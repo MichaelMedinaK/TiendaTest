@@ -31,6 +31,7 @@ const seller = { id: 'v', name: 'Vendedora', email: 'v@example.invalid' };
 const sale: OrderWithItems = {
   id: 'a', sellerId: 'v', seller, reference: 'Pedido A', kind: 'SALE', deliveryMethod: 'DELIVERY',
   deliveryStatus: 'DELIVERED', deliveredAt: second, address: 'Calle 1', scheduledDate: null, scheduledFrom: null,
+  deliveryPostalCode: null, deliveryLocality: null, deliveryNeighborhood: null,
   scheduledTo: null, distanceKm: 1, shippingPrice: 5, extraAmount: 0, paymentMethod: 'TRANSFER', paymentStatus: 'PAID',
   total: 100, createdAt: first, items: [], payments: [],
 };

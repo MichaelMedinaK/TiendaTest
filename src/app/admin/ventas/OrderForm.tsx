@@ -19,6 +19,7 @@ import {
   SECONDARY_BUTTON_CLASS,
 } from '@/components/ui/styles';
 import { calculateShippingPrice, type ShippingRate } from '@/lib/shipping';
+import type { DeliveryLocation } from '@/lib/delivery-location';
 import { formatCurrency, formatProductLabel, formatUserLabel, getStoreDayKey } from '@/lib/format';
 import {
   DELIVERY_METHOD_LABELS,
@@ -132,6 +133,18 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
   const [isPending, startTransition] = useTransition();
   const [isQuoting, startQuoting] = useTransition();
   const addressRef = useRef<HTMLInputElement>(null);
+  const [quotedLocation, setQuotedLocation] = useState<{ address: string; location: DeliveryLocation } | null>(
+    order?.address && (order.deliveryPostalCode || order.deliveryLocality || order.deliveryNeighborhood)
+      ? {
+          address: order.address.trim(),
+          location: {
+            postalCode: order.deliveryPostalCode,
+            locality: order.deliveryLocality,
+            neighborhood: order.deliveryNeighborhood,
+          },
+        }
+      : null,
+  );
   // Un tramite siempre es a domicilio y no lleva productos: solo direccion y monto a cobrar.
   const isErrand = kind === 'ERRAND';
   const isDelivery = isErrand || deliveryMethod === 'DELIVERY';
@@ -217,14 +230,21 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
 
   const handleQuoteDistance = () => {
     startQuoting(async () => {
-      const result = await quoteDelivery(addressRef.current?.value ?? '');
+      const address = (addressRef.current?.value ?? '').trim();
+      const result = await quoteDelivery(address);
 
       if (!result.success) {
         toast.error(result.error);
         return;
       }
 
+      if ((addressRef.current?.value ?? '').trim() !== address) {
+        toast.error('La direccion cambio durante el calculo. Vuelve a calcular los kilometros');
+        return;
+      }
+
       setDistanceKm(String(result.data.distanceKm));
+      setQuotedLocation({ address, location: result.data.location });
       toast.success(`${result.data.distanceKm} km hasta ${result.data.destination}`);
     });
   };
@@ -245,12 +265,14 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
       return;
     }
 
+    const address = String(formData.get('address') ?? '');
     const input = {
       reference: String(formData.get('reference') ?? ''),
       sellerId,
       kind,
       deliveryMethod: isErrand ? ('DELIVERY' as const) : deliveryMethod,
-      address: String(formData.get('address') ?? ''),
+      address,
+      deliveryLocation: isDelivery && quotedLocation?.address === address.trim() ? quotedLocation.location : null,
       scheduledDate: String(formData.get('scheduledDate') ?? ''),
       scheduledFrom: String(formData.get('scheduledFrom') ?? ''),
       scheduledTo,
@@ -286,6 +308,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
         setKind('SALE');
         setDeliveryMethod(DEFAULT_DELIVERY_METHOD);
         setDistanceKm('');
+        setQuotedLocation(null);
         setExtraAmount('');
         setScheduledDate('');
         setScheduledFrom('');
@@ -400,6 +423,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
             disabled={!isDelivery}
             maxLength={500}
             defaultValue={order?.address ?? ''}
+            onChange={() => setQuotedLocation(null)}
             className={INPUT_CLASS}
             placeholder="Direccion o zona de entrega"
           />
@@ -431,6 +455,11 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
             <Route className="h-4 w-4" />
             {isQuoting ? 'Calculando...' : 'Calcular km desde la direccion'}
           </button>
+          <p className="mt-1 text-xs text-slate-500">
+            {quotedLocation
+              ? `Para la etiqueta: CP ${quotedLocation.location.postalCode ?? 'no disponible'}; localidad ${quotedLocation.location.locality ?? 'no disponible'}; barrio ${quotedLocation.location.neighborhood ?? 'no disponible'}.`
+              : 'Calcula la direccion para guardar el codigo postal, la localidad y el barrio disponibles para la etiqueta.'}
+          </p>
         </div>
 
         <div className={isDelivery ? '' : 'hidden'}>
@@ -754,7 +783,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
               Cancelar
             </button>
           )}
-          <button type="submit" className={PRIMARY_BUTTON_CLASS} disabled={isPending}>
+          <button type="submit" className={PRIMARY_BUTTON_CLASS} disabled={isPending || isQuoting}>
             {isPending ? 'Guardando...' : isEditing ? 'Guardar cambios' : isErrand ? 'Registrar tramite' : 'Registrar venta'}
           </button>
         </div>

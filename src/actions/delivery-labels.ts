@@ -40,7 +40,7 @@ export async function downloadDeliveryLabel(orderId: string) {
     const session = await requireSession();
     const order = await prisma.order.findFirst({
       where: { ...openDeliveriesFor(session), id: requireText(orderId, 'envio') },
-      select: { id: true, address: true },
+      select: { id: true, address: true, deliveryPostalCode: true, deliveryLocality: true, deliveryNeighborhood: true },
     });
     if (!order) throw new ValidationError('El envio ya no esta activo o no tienes acceso a el');
     trace.setBusinessId(order.id);
@@ -50,7 +50,11 @@ export async function downloadDeliveryLabel(orderId: string) {
 
     const template = await prisma.setting.findUnique({ where: { key: TEMPLATE_KEY }, select: { value: true } });
     if (!template) throw new ValidationError('Falta la plantilla de etiquetas. Un administrador debe cargarla en Parametros');
-    const pdf = await buildDeliveryLabelPdf(await printableTemplate(Buffer.from(template.value, 'base64')), order.address);
+    const pdf = await buildDeliveryLabelPdf(await printableTemplate(Buffer.from(template.value, 'base64')), order.address, {
+      postalCode: order.deliveryPostalCode,
+      locality: order.deliveryLocality,
+      neighborhood: order.deliveryNeighborhood,
+    });
     return { pdf, filename: `etiqueta-${order.id}.pdf` };
   });
 }

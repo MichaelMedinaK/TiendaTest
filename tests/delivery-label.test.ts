@@ -3,7 +3,34 @@ import test from 'node:test';
 import { decodePDFRawStream, PDFArray, PDFDocument, PDFName, PDFRawStream, StandardFonts } from 'pdf-lib';
 
 import { buildDeliveryLabelPdf } from '../src/lib/delivery-label-pdf';
+import { locationFromGeocoding } from '../src/lib/delivery-location';
 import { prepareDeliveryLabelTemplate } from '../src/lib/delivery-label-template';
+
+async function labelLines(pdfBytes: Uint8Array) {
+  const pdf = await PDFDocument.load(pdfBytes);
+  const content = pdf.getPage(0).node.Contents();
+  assert.ok(content instanceof PDFArray);
+  const ops = content.asArray().map((ref) => {
+    const stream = pdf.context.lookup(ref);
+    assert.ok(stream instanceof PDFRawStream);
+    return Buffer.from(decodePDFRawStream(stream).decode()).toString('ascii');
+  }).join('\n');
+  const lines = [...ops.matchAll(/\/Helvetica(?:-Bold)?-\d+ ([\d.]+) Tf\s+\d+ TL\s+1 0 0 1 ([\d.]+) ([\d.]+) Tm\s+<([0-9A-F]+)> Tj/g)]
+    .map(([, size, x, y, hex]) => ({
+      size: Number(size), x: Number(x), y: Number(y), text: Buffer.from(hex, 'hex').toString('latin1'),
+    }));
+  return { pdf, lines };
+}
+
+test('obtiene la ubicacion estructurada del mapa y deja vacios los datos no disponibles', () => {
+  assert.deepEqual(locationFromGeocoding({
+    postcode: ' C1234 ', city: 'Buenos Aires', neighbourhood: 'Recoleta', suburb: 'Otro barrio',
+  }), { postalCode: 'C1234', locality: 'Buenos Aires', neighborhood: 'Recoleta' });
+  assert.deepEqual(locationFromGeocoding({ town: 'Temperley', suburb: 'Centro' }), {
+    postalCode: null, locality: 'Temperley', neighborhood: 'Centro',
+  });
+  assert.deepEqual(locationFromGeocoding(), { postalCode: null, locality: null, neighborhood: null });
+});
 
 test('la plantilla borra los campos de la propia imagen sin quitar el QR, rotulos ni referencia', async () => {
   const source = await PDFDocument.create();
@@ -34,29 +61,28 @@ test('la plantilla borra los campos de la propia imagen sin quitar el QR, rotulo
   }
 });
 
-test('imprime la direccion guardada completa en las dos cajas, Capital Federal y la fecha local de descarga', async () => {
+test('imprime direccion, ubicacion del mapa, numero aleatorio y fecha local en la etiqueta', async () => {
   const blank = await PDFDocument.create();
   blank.addPage([283.4646, 404.0428]);
   const address = 'Calle del Parque 123, edificio Norte, departamento 456, entrada por la segunda puerta del patio';
   const instant = new Date('2027-01-01T01:30:00Z');
-  const pdf = await PDFDocument.load(await buildDeliveryLabelPdf(await blank.save(), address, instant));
+  const { pdf, lines } = await labelLines(await buildDeliveryLabelPdf(await blank.save(), address, {
+    postalCode: 'C1234', locality: 'Buenos Aires', neighborhood: 'Recoleta',
+  }, instant));
   const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const content = pdf.getPage(0).node.Contents();
-  assert.ok(content instanceof PDFArray);
-  const ops = content.asArray().map((ref) => {
-    const stream = pdf.context.lookup(ref);
-    assert.ok(stream instanceof PDFRawStream);
-    return Buffer.from(decodePDFRawStream(stream).decode()).toString('ascii');
-  }).join('\n');
-  const lines = [...ops.matchAll(/\/Helvetica(?:-Bold)?-\d+ ([\d.]+) Tf\s+\d+ TL\s+1 0 0 1 ([\d.]+) ([\d.]+) Tm\s+<([0-9A-F]+)> Tj/g)]
-    .map(([, size, x, y, hex]) => ({
-      size: Number(size), x: Number(x), y: Number(y), text: Buffer.from(hex, 'hex').toString('latin1'),
-    }));
-  const cities = lines.filter(({ text }) => text === 'Capital Federal');
+  const cities = lines.filter(({ text }) => text === 'Buenos Aires');
   assert.equal(cities.length, 2);
   assert.ok(cities.some(({ y }) => y > 347) && cities.some(({ x, y }) => x > 145 && y > 180 && y < 300));
+  assert.ok(lines.some(({ text, y }) => text === 'CP: C1234' && y > 260 && y < 290));
+  assert.equal(lines.filter(({ text }) => text === 'Recoleta').length, 2);
+  assert.ok(lines.some(({ text, y }) => text === 'Barrio:' && y > 55 && y < 80));
   assert.ok(lines.some(({ text, y }) => text === '31/12/2026' && y > 305 && y < 320));
-  const streetLines = lines.filter(({ text }) => text !== 'Capital Federal' && text !== '31/12/2026');
+  const saleNumbers = lines.filter(({ text }) => text.startsWith('Venta: '));
+  assert.equal(saleNumbers.length, 1);
+  assert.match(saleNumbers[0].text, /^Venta: [1-9]\d{7}$/);
+  assert.ok(saleNumbers[0].x > 100 && saleNumbers[0].y > 347 && saleNumbers[0].y < 360);
+  const streetLines = lines.filter(({ text }) =>
+    !['Buenos Aires', 'Recoleta', 'Barrio:', 'CP: C1234', '31/12/2026'].includes(text) && !text.startsWith('Venta: '));
   streetLines.forEach(({ size, x, text }) => {
     assert.ok(x + font.widthOfTextAtSize(text, size) <= 271);
   });
@@ -65,6 +91,14 @@ test('imprime la direccion guardada completa en las dos cajas, Capital Federal y
     assert.ok(street.length > 1);
     assert.equal(street.map(({ text }) => text).join(' '), address);
   }
+});
+
+test('omite los datos de ubicacion que no se guardaron, sin inventarlos', async () => {
+  const blank = await PDFDocument.create();
+  blank.addPage([283.4646, 404.0428]);
+  const { lines } = await labelLines(await buildDeliveryLabelPdf(await blank.save(), 'Calle de prueba 123'));
+  assert.ok(lines.some(({ text }) => /^Venta: [1-9]\d{7}$/.test(text)));
+  assert.ok(!lines.some(({ text }) => text.startsWith('CP:') || text === 'Barrio:' || text === 'Capital Federal'));
 });
 
 test('no descarga una etiqueta vacia, ilegible o con caracteres sustituidos', async () => {

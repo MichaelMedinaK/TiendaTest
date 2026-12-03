@@ -245,7 +245,9 @@ Si un cambio falla, el desplegable vuelve solo a su valor anterior y muestra el 
 
 En **Inicio** o **Entregas**, pulsa **Descargar etiqueta** dentro del cuadro de la dirección de un domicilio **Nuevo**, **Empacado** o **En camino**. También está disponible para los trámites. El PDF se descarga directamente con la dirección ya guardada en el pedido; no hace falta volver a escribirla. Si la dirección es incorrecta, edítala en la venta antes de descargar. Imprime la única página a **tamaño real (100 %)**.
 
-La calle de la cabecera y el campo **Dirección** muestran la misma dirección del pedido. La localidad es **Capital Federal** y la fecha es la de la descarga (hora de Buenos Aires). No se imprimen el código postal, los números de venta o envío, el barrio ni el destinatario. La referencia y el **QR siguen siendo los del ejemplo**: no es una nueva guía de la transportadora. Si la dirección no cabe, se pide abreviarla en el pedido en lugar de imprimirla cortada.
+La calle de la cabecera y el campo **Dirección** muestran la misma dirección del pedido. Al calcular los kilómetros en la venta se guardan el código postal, la localidad y el barrio que encuentre el mapa, y se imprimen en la etiqueta. Revisa la dirección que muestra el cálculo: el mapa puede equivocarse o no proporcionar todos los datos. Los datos no disponibles quedan vacíos. Si cambias la dirección debes volver a calcular; para una venta anterior, edítala, pulsa **Calcular km desde la dirección** y guarda los cambios.
+
+La fecha es la de la descarga (hora de Buenos Aires). Se imprime un número de venta aleatorio de ocho dígitos, generado en cada descarga; no identifica la venta en la tienda. No se imprimen el número de envío ni el destinatario. La referencia y el **QR siguen siendo los del ejemplo**: no es una nueva guía de la transportadora. Si la dirección o la ubicación no caben, se pide revisar la dirección del pedido en lugar de imprimirla cortada.
 
 ---
 

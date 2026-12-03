@@ -149,30 +149,33 @@ model InventoryMovement {
 }
 
 model Order {
-  id             String         @id @default(uuid())
-  sellerId       String
-  reference      String
-  kind           OrderKind      @default(SALE)
-  deliveryMethod DeliveryMethod @default(PICKUP)
-  address        String?
-  scheduledDate  DateTime?      @db.Date
-  scheduledFrom  String?
-  scheduledTo    String?
-  distanceKm     Float?
-  shippingPrice  Float          @default(0)
+  id                   String         @id @default(uuid())
+  sellerId             String
+  reference            String
+  kind                 OrderKind      @default(SALE)
+  deliveryMethod       DeliveryMethod @default(PICKUP)
+  address              String?
+  deliveryPostalCode   String?
+  deliveryLocality     String?
+  deliveryNeighborhood String?
+  scheduledDate        DateTime?      @db.Date
+  scheduledFrom        String?
+  scheduledTo          String?
+  distanceKm           Float?
+  shippingPrice        Float          @default(0)
   // Monto a cobrar de un tramite (tipo ERRAND); en una venta de productos es 0.
-  extraAmount    Float          @default(0)
-  paymentMethod  PaymentMethod  @default(CASH)
+  extraAmount          Float          @default(0)
+  paymentMethod        PaymentMethod  @default(CASH)
   // Se calcula con los cobros no anulados: Pendiente (nada), Parcial (menos que el total) o Pagado.
-  paymentStatus  PaymentStatus  @default(PENDING)
-  deliveryStatus DeliveryStatus @default(PENDING)
+  paymentStatus        PaymentStatus  @default(PENDING)
+  deliveryStatus       DeliveryStatus @default(PENDING)
   // Fecha real de entrega; las entregas anteriores a este registro no tienen fecha conocida.
-  deliveredAt    DateTime?
-  total          Float
-  createdAt      DateTime       @default(now())
-  seller         User           @relation(fields: [sellerId], references: [id])
-  items          OrderItem[]
-  payments       Payment[]
+  deliveredAt          DateTime?
+  total                Float
+  createdAt            DateTime       @default(now())
+  seller               User           @relation(fields: [sellerId], references: [id])
+  items                OrderItem[]
+  payments             Payment[]
 
   @@index([createdAt])
   @@index([sellerId])

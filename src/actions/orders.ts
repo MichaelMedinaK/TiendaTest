@@ -8,6 +8,7 @@ import { revalidatePath } from 'next/cache';
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
 import { MAX_BULK_DELETE } from '@/lib/constants';
+import { validateDeliveryLocation, type DeliveryLocation } from '@/lib/delivery-location';
 import { calculateShippingPrice, type ShippingRate } from '@/lib/shipping';
 import { getShippingRate } from '@/lib/shipping-rate';
 import { OrderNotFoundError, ValidationError } from '@/lib/errors';
@@ -61,6 +62,7 @@ export interface OrderInput {
   kind?: OrderKind;
   deliveryMethod: DeliveryMethod;
   address?: string;
+  deliveryLocation?: DeliveryLocation | null;
   /** Fecha AAAA-MM-DD y horas HH:mm de la entrega o recogida. */
   scheduledDate?: string;
   scheduledFrom?: string;
@@ -457,6 +459,7 @@ function parseOrderInput(input: OrderInput, shippingRate: ShippingRate) {
   const deliveryMethod = isErrand ? DeliveryMethod.DELIVERY : requireEnumValue(input.deliveryMethod, DeliveryMethod, 'tipo de entrega');
   const isDelivery = deliveryMethod === DeliveryMethod.DELIVERY;
   const distanceKm = isDelivery ? optionalNonNegativeNumber(input.distanceKm, 'kilometros') : null;
+  const location = validateDeliveryLocation(isDelivery ? input.deliveryLocation : null);
 
   const shippingPrice = calculateShippingPrice(distanceKm ?? 0, shippingRate);
   // Un tramite no lleva productos; una venta puede ir sin productos (por ejemplo, solo delivery).
@@ -471,6 +474,9 @@ function parseOrderInput(input: OrderInput, shippingRate: ShippingRate) {
       deliveryMethod,
       // La direccion solo aplica al envio; en recogida se descarta aunque llegue un valor.
       address: isDelivery ? requireText(input.address, 'direccion', 500) : null,
+      deliveryPostalCode: location.postalCode,
+      deliveryLocality: location.locality,
+      deliveryNeighborhood: location.neighborhood,
       ...parseSchedule(input),
       distanceKm,
       // El precio lo calcula el servidor (nunca el cliente): kilometros x tarifa, redondeado hacia arriba.
