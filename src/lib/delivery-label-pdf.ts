@@ -50,16 +50,16 @@ export async function buildDeliveryLabelPdf(
 
   const page = doc.getPage(0);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const lastStreetY = drawTextInBounds(page, font, text, { x: 45.8, y: 360, width: 224, height: 26 }, 7.5);
+  drawTextInBounds(page, font, text, { x: 45.8, y: 360, width: 224, height: 26 }, 7.5);
   if (location.locality) {
     let size = 7.5;
     while (size > 4 && font.widthOfTextAtSize(location.locality, size) > 95) size -= 0.5;
     if (font.widthOfTextAtSize(location.locality, size) > 95) {
       throw new ValidationError('La localidad no cabe en la etiqueta. Revisa la direccion del pedido');
     }
-    page.drawText(location.locality, { font, size, x: 45.8, y: lastStreetY - 9 });
+    page.drawText(location.locality, { font, size, x: 145, y: 352 });
   }
-  page.drawText(`Venta: ${randomInt(10_000_000, 100_000_000)}`, { font, size: 7.5, x: 145, y: 352 });
+  page.drawText(`Venta: ${randomInt(10_000_000, 100_000_000)}`, { font, size: 7.5, x: 45.8, y: 352 });
   const date = LABEL_DATE.format(downloadedAt);
   page.drawText(date, { font: bold, size: 13, x: 207 - bold.widthOfTextAtSize(date, 13) / 2, y: 310 });
   if (location.postalCode) {

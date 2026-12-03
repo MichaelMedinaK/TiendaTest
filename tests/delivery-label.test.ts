@@ -80,7 +80,9 @@ test('imprime direccion, ubicacion del mapa, numero aleatorio y fecha local en l
   const saleNumbers = lines.filter(({ text }) => text.startsWith('Venta: '));
   assert.equal(saleNumbers.length, 1);
   assert.match(saleNumbers[0].text, /^Venta: [1-9]\d{7}$/);
-  assert.ok(saleNumbers[0].x > 100 && saleNumbers[0].y > 347 && saleNumbers[0].y < 360);
+  assert.equal(saleNumbers[0].x, 45.8);
+  assert.equal(saleNumbers[0].y, 352);
+  assert.ok(cities.some(({ x, y }) => x === 145 && y === 352));
   const streetLines = lines.filter(({ text }) =>
     !['Buenos Aires', 'Recoleta', 'Barrio:', 'CP: C1234', '31/12/2026'].includes(text) && !text.startsWith('Venta: '));
   streetLines.forEach(({ size, x, text }) => {
