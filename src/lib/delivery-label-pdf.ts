@@ -6,6 +6,17 @@ import { validateDeliveryLocation, type DeliveryLocation } from './delivery-loca
 import { ValidationError } from './errors';
 import { requireText } from './validation';
 
+const RECIPIENT_FIRST_NAMES = [
+  'Lucia', 'Martina', 'Sofia', 'Valentina', 'Camila', 'Florencia', 'Agustina', 'Julieta', 'Carolina', 'Micaela',
+  'Juan', 'Mateo', 'Santiago', 'Tomas', 'Nicolas', 'Federico', 'Martin', 'Facundo', 'Gonzalo', 'Diego',
+] as const;
+const RECIPIENT_LAST_NAMES = [
+  'Gonzalez', 'Rodriguez', 'Fernandez', 'Lopez', 'Martinez', 'Garcia', 'Perez', 'Romero', 'Sosa', 'Alvarez',
+  'Torres', 'Ruiz', 'Ramirez', 'Flores', 'Acosta', 'Benitez', 'Medina', 'Herrera', 'Suarez', 'Aguirre',
+] as const;
+
+const pick = <T>(values: readonly T[]) => values[randomInt(values.length)];
+
 const LABEL_DATE = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric',
 });
@@ -76,5 +87,7 @@ export async function buildDeliveryLabelPdf(
     page.drawText('Barrio:', { font: bold, size: 9.5, x: 14, y: 68 });
     drawTextInBounds(page, font, location.neighborhood, { x: 62.4, y: 56, width: 208, height: 23 }, 9.5);
   }
+  page.drawText('Destinatario:', { font: bold, size: 9.5, x: 14, y: 38 });
+  page.drawText(`${pick(RECIPIENT_FIRST_NAMES)} ${pick(RECIPIENT_LAST_NAMES)}`, { font, size: 9.5, x: 80, y: 38 });
   return doc.save();
 }

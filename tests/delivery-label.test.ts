@@ -83,7 +83,11 @@ test('imprime direccion, ubicacion del mapa, numero aleatorio y fecha local en l
   assert.equal(saleNumbers[0].x, 45.8);
   assert.equal(saleNumbers[0].y, 352);
   assert.ok(cities.some(({ x, y }) => x === 145 && y === 352));
-  const streetLines = lines.filter(({ text }) =>
+  assert.ok(lines.some(({ text, y }) => text === 'Destinatario:' && y === 38));
+  const recipients = lines.filter(({ x, y }) => x === 80 && y === 38);
+  assert.equal(recipients.length, 1);
+  assert.match(recipients[0].text, /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  const streetLines = lines.filter(({ text, y }) => y !== 38 &&
     !['Buenos Aires', 'Recoleta', 'Barrio:', 'CP: C1234', '31/12/2026'].includes(text) && !text.startsWith('Venta: '));
   streetLines.forEach(({ size, x, text }) => {
     assert.ok(x + font.widthOfTextAtSize(text, size) <= 271);
@@ -100,6 +104,7 @@ test('omite los datos de ubicacion que no se guardaron, sin inventarlos', async 
   blank.addPage([283.4646, 404.0428]);
   const { lines } = await labelLines(await buildDeliveryLabelPdf(await blank.save(), 'Calle de prueba 123'));
   assert.ok(lines.some(({ text }) => /^Venta: [1-9]\d{7}$/.test(text)));
+  assert.ok(lines.some(({ text }) => text === 'Destinatario:'));
   assert.ok(!lines.some(({ text }) => text.startsWith('CP:') || text === 'Barrio:' || text === 'Capital Federal'));
 });
 
