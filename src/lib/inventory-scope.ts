@@ -45,7 +45,7 @@ export async function resolveViewOwnerFilter(session: SessionPayload, requested:
   return { ownerId: reseller ? reseller.id : session.userId };
 }
 
-/** Dueno con el que se crea un producto o una venta: el administrador puede elegir a otro usuario activo. */
+/** Dueno con el que se consulta un inventario: el administrador puede elegir a otro usuario activo (solo lectura). */
 export async function resolveActingOwnerId(session: SessionPayload, requestedOwnerId?: string): Promise<string> {
   if (session.role !== 'ADMIN' || !requestedOwnerId || requestedOwnerId === session.userId) {
     return session.userId;

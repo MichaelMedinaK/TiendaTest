@@ -153,6 +153,7 @@ export default async function DashboardPage({
         products={productsResult.data}
         shippingRate={shippingRate}
         showSeller={session?.role === 'ADMIN'}
+        readOnly={session?.role === 'ADMIN'}
       />
     </section>
   );

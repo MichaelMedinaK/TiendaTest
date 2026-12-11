@@ -33,23 +33,29 @@ export default async function SalesPage() {
   }
 
   const shippingRate = await getShippingRate();
+  // El administrador solo consulta las ventas: las crean y editan los tenderos y revendedores.
+  const isReadOnly = session.role === 'ADMIN';
 
   return (
     <section className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-white">Ventas</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">Registra, edita y elimina ventas del stock disponible</p>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            {isReadOnly ? 'Consulta las ventas de todos los tenderos' : 'Registra, edita y elimina ventas del stock disponible'}
+          </p>
         </div>
-        <NewSaleButton />
+        {!isReadOnly && <NewSaleButton />}
       </header>
 
-      <NewSalePanel
-        products={productsResult.data}
-        shippingRate={shippingRate}
-        sellers={ownersResult.data}
-        currentUserId={session.userId}
-      />
+      {!isReadOnly && (
+        <NewSalePanel
+          products={productsResult.data}
+          shippingRate={shippingRate}
+          sellers={ownersResult.data}
+          currentUserId={session.userId}
+        />
+      )}
 
       <div className="space-y-3">
         <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Historial de ventas</h2>
@@ -60,6 +66,7 @@ export default async function SalesPage() {
           shippingRate={shippingRate}
           showSeller={session.role === 'ADMIN'}
           canBulkDelete={session.role === 'ADMIN'}
+          readOnly={isReadOnly}
         />
       </div>
     </section>

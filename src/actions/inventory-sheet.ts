@@ -38,8 +38,8 @@ export interface InventorySheetResult {
 const isBlank = (value: unknown) => value === null || value === undefined || (typeof value === 'string' && !value.trim());
 
 /**
- * Edicion masiva del inventario de un usuario (estilo planilla): cada usuario edita el suyo y el administrador el de
- * cualquiera. Todo se guarda en una unica
+ * Edicion masiva del inventario de un usuario (estilo planilla): cada usuario edita solo el suyo; el administrador no
+ * edita inventarios. Todo se guarda en una unica
  * transaccion; si algo falla no se aplica nada. El stock cambia como entrada o salida con la descripcion indicada, para
  * que el historial siga siendo la unica fuente de cambios de stock.
  */

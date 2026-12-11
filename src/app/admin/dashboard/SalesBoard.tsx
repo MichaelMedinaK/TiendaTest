@@ -55,11 +55,14 @@ export function SalesBoard({
   products,
   shippingRate,
   showSeller = false,
+  readOnly = false,
 }: {
   orders: OrderWithItems[];
   products: InventoryProduct[];
   shippingRate: ShippingRate;
   showSeller?: boolean;
+  /** Solo consultar: sin editar ventas ni registrar nuevas (el administrador). */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
@@ -68,9 +71,11 @@ export function SalesBoard({
     return (
       <div className={`${CARD_CLASS} flex flex-wrap items-center justify-between gap-3`}>
         <p className="text-sm text-slate-500">No hay ventas para mostrar.</p>
-        <Link href={`/admin/ventas#${NEW_SALE_ANCHOR}`} className={PRIMARY_BUTTON_CLASS}>
-          Registrar venta
-        </Link>
+        {!readOnly && (
+          <Link href={`/admin/ventas#${NEW_SALE_ANCHOR}`} className={PRIMARY_BUTTON_CLASS}>
+            Registrar venta
+          </Link>
+        )}
       </div>
     );
   }
@@ -140,10 +145,12 @@ export function SalesBoard({
                   </div>
                 </div>
 
-                <button type="button" aria-label={`Editar ${order.reference}`} className={`${SECONDARY_BUTTON_CLASS} w-full`} onClick={() => setEditingOrderId(order.id)}>
-                  <Pencil className="h-4 w-4" />
-                  Editar
-                </button>
+                {!readOnly && (
+                  <button type="button" aria-label={`Editar ${order.reference}`} className={`${SECONDARY_BUTTON_CLASS} w-full`} onClick={() => setEditingOrderId(order.id)}>
+                    <Pencil className="h-4 w-4" />
+                    Editar
+                  </button>
+                )}
               </article>
               );
             })}

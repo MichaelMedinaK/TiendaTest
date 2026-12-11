@@ -46,28 +46,24 @@ function revalidatePriceViews(): void {
   }
 }
 
-/** Revendedores cuyos costos puede fijar el usuario: los suyos (el administrador, todos los activos). */
+/** Revendedores cuyos costos puede fijar el usuario: solo un tendero, los suyos (el administrador no fija costos). */
 export async function getMyResellers(): Promise<ActionResult<ResellerOption[]>> {
   return executeAction('pricing.getMyResellers', async () => {
     const session = await requireRole(...INVENTORY_ROLES);
 
-    if (session.role !== Role.ADMIN && session.role !== Role.STAFF) {
+    if (session.role !== Role.STAFF) {
       return [];
     }
 
     return prisma.user.findMany({
-      where: {
-        isActive: true,
-        role: Role.RESELLER,
-        ...(session.role === Role.ADMIN ? {} : { supplierId: session.userId }),
-      },
+      where: { isActive: true, role: Role.RESELLER, supplierId: session.userId },
       orderBy: { createdAt: 'asc' },
       select: { id: true, name: true, email: true },
     });
   });
 }
 
-/** Solo el abastecedor del revendedor (o el administrador) puede fijar sus costos. */
+/** Solo el tendero que abastece al revendedor puede fijar sus costos. */
 async function requireSupplierAccess(session: { role: Role; userId: string }, resellerId: string) {
   const reseller = await prisma.user.findUnique({
     where: { id: resellerId },
@@ -82,7 +78,7 @@ async function requireSupplierAccess(session: { role: Role; userId: string }, re
     throw new ForbiddenError('Solo se fijan costos a revendedores');
   }
 
-  if (session.role !== Role.ADMIN && reseller.supplierId !== session.userId) {
+  if (reseller.supplierId !== session.userId) {
     throw new ForbiddenError('Solo el tendero que abastece al revendedor puede fijar sus costos');
   }
 
@@ -96,7 +92,7 @@ export async function getResellerPriceList(resellerId: string): Promise<ActionRe
     trace.setBusinessId(resellerId);
 
     const reseller = await requireSupplierAccess(session, resellerId);
-    const supplierId = session.role === Role.ADMIN ? (reseller.supplierId ?? session.userId) : session.userId;
+    const supplierId = session.userId;
 
     const [supplierItems, resellerItems] = await Promise.all([
       prisma.inventoryItem.findMany({
@@ -165,7 +161,7 @@ export async function setResellerCost(
   });
 }
 
-/** El dueno fija a cuanto vende un producto (vacio vuelve al precio del catalogo). El administrador puede hacerlo por cualquiera. */
+/** El dueno fija a cuanto vende un producto (vacio vuelve al precio del catalogo). El administrador solo cambia el catalogo. */
 export async function setSalePrice(
   inventoryItemId: string,
   salePrice: string | number | null,

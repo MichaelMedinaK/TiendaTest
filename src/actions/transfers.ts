@@ -2,7 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
@@ -11,6 +11,7 @@ import { catalogOwnerIdOf, visibleInCatalog } from '@/lib/catalog-scope';
 import { ForbiddenError, InsufficientStockError, InventoryItemNotFoundError, UserNotFoundError, ValidationError } from '@/lib/errors';
 import { formatUserLabel } from '@/lib/format';
 import { applyStockChange } from '@/lib/inventory-movements';
+import { assertCanModifyInventory } from '@/lib/inventory-scope';
 import { INVENTORY_ROLES } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/session';
@@ -50,8 +51,8 @@ export interface TransferAllResult {
 }
 
 /**
- * Solo el administrador: pasa todo su stock positivo al inventario de un tendero o revendedor y deja al administrador
- * en 0 (el administrador gestiona la pagina, no deberia tener stock). Es todo o nada: una sola transaccion.
+ * Solo el administrador: pasa el stock que le quede (positivo) al inventario de un tendero o revendedor y lo deja en 0,
+ * porque el administrador gestiona la plataforma y no tiene stock. Es todo o nada: una sola transaccion.
  */
 export async function transferAllStock(input: { toUserId: string; note?: string }): Promise<ActionResult<TransferAllResult>> {
   return executeAction('transfers.transferAllStock', async (trace) => {
@@ -81,58 +82,86 @@ export async function transferAllStock(input: { toUserId: string; note?: string 
       throw new ValidationError('El destinatario no puede recibir stock');
     }
 
+    // Por lotes: pocas consultas sin importar cuantos productos haya (una por producto era muy lento contra la base remota).
     const result = await prisma.$transaction(async (transaction) => {
-      const [items, visibleProducts] = await Promise.all([
-        transaction.inventoryItem.findMany({
-          where: { ownerId: sender.id, stock: { gt: 0 } },
-          include: { product: { select: { name: true } } },
-          orderBy: { product: { name: 'asc' } },
-        }),
+      // Bloquea las filas del administrador para que nadie cambie su stock mientras se mueve.
+      const locked = await transaction.$queryRaw<{ id: string; productId: string; stock: number }[]>(Prisma.sql`
+        SELECT "id", "productId", "stock" FROM inventory_items
+        WHERE "ownerId" = ${sender.id} AND "stock" > 0
+        FOR UPDATE`);
+
+      const [products, visibleProducts] = await Promise.all([
+        transaction.product.findMany({ where: { id: { in: locked.map((item) => item.productId) } }, select: { id: true, name: true } }),
         transaction.product.findMany({ where: visibleInCatalog(catalogOwnerIdOf(recipient)), select: { id: true } }),
       ]);
 
+      const names = new Map(products.map((product) => [product.id, product.name]));
       const visibleIds = new Set(visibleProducts.map((product) => product.id));
+      const summary: TransferAllResult = { products: 0, units: 0, skipped: [] };
+      const moving = [];
+
+      for (const item of [...locked].sort((a, b) => (names.get(a.productId) ?? '').localeCompare(names.get(b.productId) ?? ''))) {
+        if (visibleIds.has(item.productId)) {
+          moving.push(item);
+        } else {
+          summary.skipped.push(names.get(item.productId) ?? item.productId);
+        }
+      }
+
+      if (moving.length === 0) {
+        return summary;
+      }
+
       const transferId = randomUUID();
       const suffix = note ? `: ${note}` : '';
-      const summary: TransferAllResult = { products: 0, units: 0, skipped: [] };
+      const productIds = moving.map((item) => item.productId);
 
-      for (const item of items) {
-        if (!visibleIds.has(item.productId)) {
-          summary.skipped.push(item.product.name);
-          continue;
-        }
+      await transaction.inventoryItem.createMany({
+        data: productIds.map((productId) => ({ ownerId: recipient.id, productId })),
+        skipDuplicates: true,
+      });
+      const recipientItems = await transaction.inventoryItem.findMany({
+        where: { ownerId: recipient.id, productId: { in: productIds } },
+        select: { id: true, productId: true },
+      });
+      const recipientItemByProduct = new Map(recipientItems.map((item) => [item.productId, item.id]));
 
-        const recipientItem = await transaction.inventoryItem.upsert({
-          where: { ownerId_productId: { ownerId: recipient.id, productId: item.productId } },
-          update: {},
-          create: { ownerId: recipient.id, productId: item.productId },
-        });
+      await transaction.inventoryItem.updateMany({ where: { id: { in: moving.map((item) => item.id) } }, data: { stock: 0 } });
 
-        const fromStock = await applyStockChange(transaction, {
-          inventoryItemId: item.id,
-          delta: -item.stock,
-          type: 'TRANSFER_OUT',
-          reason: `Transferencia a ${formatUserLabel(recipient)}${suffix}`,
-          userId: session.userId,
-          transferId,
-        });
+      const quantities = moving.map((item) => item.stock);
+      const recipientIds = productIds.map((productId) => recipientItemByProduct.get(productId) as string);
+      const recipientStocks = await transaction.$queryRaw<{ id: string; stock: number }[]>(Prisma.sql`
+        UPDATE inventory_items AS i SET "stock" = i."stock" + v."quantity"
+        FROM (SELECT unnest(${recipientIds}::text[]) AS "id", unnest(${quantities}::int[]) AS "quantity") AS v
+        WHERE i."id" = v."id"
+        RETURNING i."id", i."stock"`);
+      const recipientStockById = new Map(recipientStocks.map((row) => [row.id, row.stock]));
 
-        if (fromStock === null) {
-          throw new InsufficientStockError(item.product.name, item.stock);
-        }
+      await transaction.inventoryMovement.createMany({
+        data: moving.flatMap((item, index) => [
+          {
+            inventoryItemId: item.id,
+            type: 'TRANSFER_OUT' as const,
+            quantity: -item.stock,
+            stockAfter: 0,
+            reason: `Transferencia a ${formatUserLabel(recipient)}${suffix}`,
+            userId: session.userId,
+            transferId,
+          },
+          {
+            inventoryItemId: recipientIds[index],
+            type: 'TRANSFER_IN' as const,
+            quantity: item.stock,
+            stockAfter: recipientStockById.get(recipientIds[index]) ?? item.stock,
+            reason: `Transferencia de ${formatUserLabel(sender)}${suffix}`,
+            userId: session.userId,
+            transferId,
+          },
+        ]),
+      });
 
-        await applyStockChange(transaction, {
-          inventoryItemId: recipientItem.id,
-          delta: item.stock,
-          type: 'TRANSFER_IN',
-          reason: `Transferencia de ${formatUserLabel(sender)}${suffix}`,
-          userId: session.userId,
-          transferId,
-        });
-
-        summary.products += 1;
-        summary.units += item.stock;
-      }
+      summary.products = moving.length;
+      summary.units = quantities.reduce((total, quantity) => total + quantity, 0);
 
       return summary;
     }, { timeout: 30_000 });
@@ -148,7 +177,7 @@ export async function transferAllStock(input: { toUserId: string; note?: string 
 
 /**
  * Usuarios a los que se puede transferir stock: un tendero, a sus revendedores; un revendedor, a su tendero (para
- * devolver). El administrador puede transferir a cualquier tendero o revendedor activo.
+ * devolver). El administrador solo recibe la lista de tenderos y revendedores para vaciar el stock que le quede.
  */
 export async function getTransferPartners(): Promise<ActionResult<TransferPartner[]>> {
   return executeAction('transfers.getTransferPartners', async (trace) => {
@@ -196,6 +225,7 @@ export async function getTransferPartners(): Promise<ActionResult<TransferPartne
 export async function transferStock(input: TransferInput): Promise<ActionResult<TransferResult>> {
   return executeAction('transfers.transferStock', async (trace) => {
     const session = await requireRole(...INVENTORY_ROLES);
+    assertCanModifyInventory(session);
 
     const quantity = requirePositiveInteger(input.quantity, 'cantidad');
     const productId = requireText(input.productId, 'producto');
@@ -220,19 +250,18 @@ export async function transferStock(input: TransferInput): Promise<ActionResult<
       throw new UserNotFoundError(!sender ? session.userId : toUserId);
     }
 
-    if (!recipient.isActive || !INVENTORY_ROLES.includes(recipient.role)) {
+    if (!recipient.isActive || !INVENTORY_ROLES.includes(recipient.role) || recipient.role === Role.ADMIN) {
       throw new ValidationError('El destinatario no puede recibir stock');
     }
 
-    const isAdmin = session.role === Role.ADMIN;
     const isOwnReseller = recipient.supplierId === sender.id;
     const isOwnSupplier = sender.supplierId === recipient.id;
 
-    if (!isAdmin && !isOwnReseller && !isOwnSupplier) {
+    if (!isOwnReseller && !isOwnSupplier) {
       throw new ForbiddenError('Solo puedes transferir stock a tus revendedores o a tu tendero');
     }
 
-    if (costPrice !== null && !(recipient.role === Role.RESELLER && (isAdmin || isOwnReseller))) {
+    if (costPrice !== null && !(recipient.role === Role.RESELLER && isOwnReseller)) {
       throw new ForbiddenError('Solo puedes fijar el costo de tus propios revendedores');
     }
 

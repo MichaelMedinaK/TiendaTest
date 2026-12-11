@@ -52,7 +52,7 @@ Con la aplicación iniciada (`npm run dev`), entra a http://localhost:3000, escr
 | Usuarios        |  Sí   |          No          |      No      |
 | Mi cuenta       |  Sí   |          Sí          |      Sí      |
 
-- **Administrador:** gestiona todo: usuarios, todos los inventarios, ventas y reportes.
+- **Administrador:** administra la plataforma: usuarios, catálogo (productos y sus precios), parámetros y reportes. **No tiene stock propio ni vende**: puede *ver* todos los inventarios y todas las ventas, pero no modificarlos.
 - **Tendero** y **Revendedor:** cada uno tiene su propio stock, precios, ventas y reporte. No ven lo de los demás.
 - **Domiciliario:** ve **Entregas**, **Chat** y **Mi cuenta**. En Entregas cambia el **método de pago** y el **estado del pedido**, y registra los **cobros** de cualquier domicilio abierto.
 - **Perfil de domiciliario adicional:** un tendero o revendedor puede ser también domiciliario (el admin lo marca al crear el usuario o con **Hacer domiciliario** en la tabla). Conserva su inventario y además atiende todos los domicilios en Entregas. Sin ese perfil, en Entregas solo ve los de sus propias ventas.
@@ -121,9 +121,9 @@ Los productos se crean en el **Catálogo** con su nombre, SKU, **precio real** (
 
 En **Catálogo**, **+ Nuevo producto** crea el producto con sus dos precios. El campo **Catálogo de** define quién lo ve: **Todos los vendedores (general)** o un tendero en particular. Un producto asignado a un tendero solo lo ven (y lo pueden vender) ese tendero, sus revendedores y el administrador; los demás tenderos no lo ven. Cada tendero nuevo parte sin productos propios, y solo ve los generales. En la tabla puedes filtrar por **Catálogo de**. Se puede editar nombre, SKU, precios y a quién pertenece; reasignar un producto a un tendero solo es posible si nadie más (fuera de ese tendero y sus revendedores) lo tiene en su inventario. Al cambiar el precio de venta, las ventas aún pendientes que tenían el precio anterior se recalculan; las ya cerradas no cambian, ni tampoco el precio real que ya quedó registrado en ventas anteriores. Solo se puede eliminar un producto si no está en ningún inventario ni en ventas. El SKU es único en toda la tienda: dos tenderos no pueden usar el mismo.
 
-### Ver el inventario de otro usuario (ADMIN)
+### Ver el inventario de otro usuario (ADMIN, solo lectura)
 
-En **Inventario**, el selector **Inventario de** cambia entre usuarios. Todo lo que hagas debajo se aplica al inventario elegido. Un tendero o revendedor no ve el selector: siempre trabaja con el suyo.
+En **Inventario**, el selector **Inventario de** cambia entre tenderos y revendedores. El administrador solo consulta: ve stock, precio real, precio de venta e historial, pero no puede agregar productos, registrar entradas o salidas, transferir ni cambiar precios de un inventario (el precio de referencia se cambia en el **Catálogo**). Tampoco crea ni edita ventas: las ve en **Ventas** y en el **Inicio**. Si al administrador le quedara stock de antes, aparece el aviso **Pasar todo mi inventario a un tendero**, que lo mueve completo y lo deja en 0. Cada tendero o revendedor modifica únicamente su propio inventario.
 
 ### Agregar un producto al inventario
 

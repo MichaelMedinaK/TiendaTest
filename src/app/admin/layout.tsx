@@ -57,7 +57,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <div className="mx-auto max-w-6xl">{children}</div>
       </main>
 
-      <QuickAddButton />
+      <QuickAddButton role={session.role} />
     </div>
   );
 }

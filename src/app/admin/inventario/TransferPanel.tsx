@@ -19,20 +19,11 @@ interface TransferPanelProps {
 
 /** Pasa stock del inventario propio al de un revendedor (o de vuelta al tendero), con su costo si es un revendedor propio. */
 export function TransferPanel({ products, partners }: TransferPanelProps) {
-  // Solo el administrador ve a "cualquier usuario" como destinatario; es quien puede vaciar su stock de una vez.
-  const isAdmin = partners.some((partner) => partner.relation === 'USER');
-  const hasStock = products.some((product) => product.stock > 0);
-
-  return (
-    <div className="space-y-4">
-      <TransferForm products={products} partners={partners} />
-      {isAdmin && hasStock && <TransferAllCard partners={partners} />}
-    </div>
-  );
+  return <TransferForm products={products} partners={partners} />;
 }
 
-/** El administrador no deberia tener stock: pasa todo el suyo a un tendero en un solo paso. */
-function TransferAllCard({ partners }: { partners: TransferPartner[] }) {
+/** El administrador no tiene stock: si le queda alguno, lo pasa todo a un tendero en un solo paso. */
+export function TransferAllCard({ partners }: { partners: TransferPartner[] }) {
   const router = useRouter();
   const toast = useFeedback();
   const [toUserId, setToUserId] = useState(partners[0]?.id ?? '');

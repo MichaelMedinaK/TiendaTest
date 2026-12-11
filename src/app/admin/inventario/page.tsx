@@ -11,6 +11,7 @@ import { getCurrentSession } from '@/lib/session';
 
 import { InventoryActions } from './InventoryActions';
 import { InventoryView } from './InventoryView';
+import { TransferAllCard } from './TransferPanel';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,8 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
     redirect(LOGIN_ROUTE);
   }
 
-  // Un tendero ve su inventario y el de sus revendedores (solo lectura); el administrador, el de cualquier usuario.
+  // Un tendero ve su inventario y el de sus revendedores (solo lectura); el administrador, el de tenderos y
+  // revendedores, siempre en solo lectura: no tiene stock propio.
   const isAdmin = session.role === 'ADMIN';
   const ownersResult = await getViewableInventoryOwners();
 
@@ -30,10 +32,11 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
     return <FeedbackMessage tone="error" message={ownersResult.error} />;
   }
 
-  const requestedOwner = duenio && duenio !== 'ALL' ? duenio : session.userId;
-  const ownerId = ownersResult.data.some((candidate) => candidate.id === requestedOwner) ? requestedOwner : session.userId;
+  const defaultOwner = isAdmin ? (ownersResult.data[0]?.id ?? session.userId) : session.userId;
+  const requestedOwner = duenio && duenio !== 'ALL' ? duenio : defaultOwner;
+  const ownerId = ownersResult.data.some((candidate) => candidate.id === requestedOwner) ? requestedOwner : defaultOwner;
   const isOwnInventory = ownerId === session.userId;
-  const isReadOnly = !isAdmin && !isOwnInventory;
+  const isReadOnly = isAdmin || !isOwnInventory;
 
   const [productsResult, catalogResult, movementsResult, partnersResult, resellersResult] = await Promise.all([
     getProducts(ownerId),
@@ -75,6 +78,9 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
       >
         {ownersResult.data.length > 1 && <OwnerSelect owners={ownersResult.data} value={ownerId} />}
       </InventoryActions>
+      {isAdmin && isOwnInventory && partnersResult.success && productsResult.data.some((product) => product.stock > 0) && (
+        <TransferAllCard partners={partnersResult.data} />
+      )}
       <InventoryView
         ownerId={ownerId}
         products={productsResult.data}

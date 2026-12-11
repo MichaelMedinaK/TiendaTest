@@ -65,15 +65,15 @@ function canHaveCourierProfile(role: Role): boolean {
   return role === Role.STAFF || role === Role.RESELLER;
 }
 
-/** El abastecedor de un revendedor es un tendero (o el administrador) activo y distinto de el. */
+/** El abastecedor de un revendedor es un tendero activo y distinto de el (el administrador no tiene stock). */
 async function requireValidSupplier(supplierId: string, resellerId?: string): Promise<void> {
   const supplier = await prisma.user.findUnique({
     where: { id: supplierId },
     select: { isActive: true, role: true },
   });
 
-  if (!supplier || !supplier.isActive || (supplier.role !== Role.STAFF && supplier.role !== Role.ADMIN)) {
-    throw new ValidationError('El abastecedor debe ser un tendero (o administrador) activo');
+  if (!supplier || !supplier.isActive || supplier.role !== Role.STAFF) {
+    throw new ValidationError('El abastecedor debe ser un tendero activo');
   }
 
   if (supplierId === resellerId) {

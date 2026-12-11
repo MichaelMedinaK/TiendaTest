@@ -205,14 +205,23 @@ export async function getInventoryOwners(): Promise<ActionResult<InventoryOwner[
   });
 }
 
-/** Inventarios que el usuario puede mirar: el administrador, todos; un tendero, el propio y el de sus revendedores. */
+/**
+ * Inventarios que el usuario puede mirar: el administrador, los de tenderos y revendedores (el suyo solo mientras le
+ * quede stock por pasar a un tendero); un tendero, el propio y el de sus revendedores.
+ */
 export async function getViewableInventoryOwners(): Promise<ActionResult<InventoryOwner[]>> {
   return executeAction('products.getViewableInventoryOwners', async () => {
     const session = await requireRole(...INVENTORY_ROLES);
 
     const where =
       session.role === 'ADMIN'
-        ? { isActive: true, role: { in: INVENTORY_ROLES } }
+        ? {
+            isActive: true,
+            OR: [
+              { role: { in: ['STAFF', 'RESELLER'] as Role[] } },
+              { id: session.userId, inventoryItems: { some: { stock: { not: 0 } } } },
+            ],
+          }
         : { OR: [{ id: session.userId }, { supplierId: session.userId, isActive: true }] };
 
     return prisma.user.findMany({

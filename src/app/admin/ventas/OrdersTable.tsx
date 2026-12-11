@@ -138,6 +138,7 @@ export function OrdersTable({
   shippingRate,
   showSeller = false,
   canBulkDelete = false,
+  readOnly = false,
 }: {
   orders: OrderWithItems[];
   products: InventoryProduct[];
@@ -147,6 +148,8 @@ export function OrdersTable({
   showSeller?: boolean;
   /** Permite seleccionar varias ventas y eliminarlas juntas (solo el administrador). */
   canBulkDelete?: boolean;
+  /** Solo consultar: sin editar ni eliminar ventas una por una (el administrador). */
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const feedback = useFeedback();
@@ -163,7 +166,7 @@ export function OrdersTable({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isDeleting, startDeleting] = useTransition();
-  const columnCount = canBulkDelete ? COLUMN_COUNT + 1 : COLUMN_COUNT;
+  const columnCount = (canBulkDelete ? COLUMN_COUNT + 1 : COLUMN_COUNT) - (readOnly ? 1 : 0);
 
   // Tras persistir un cambio se refresca el server component para recalcular stock y metricas.
   const refreshAfter = async <TResult,>(action: Promise<TResult>): Promise<TResult> => {
@@ -384,7 +387,7 @@ export function OrdersTable({
               <th className={HEAD_CELL_CLASS}>Pago</th>
               <th className={`${HEAD_CELL_CLASS} text-right`}>Total</th>
               <th className={HEAD_CELL_CLASS}>Envio</th>
-              <th className={HEAD_CELL_CLASS}>Acciones</th>
+              {!readOnly && <th className={HEAD_CELL_CLASS}>Acciones</th>}
             </tr>
           </thead>
 
@@ -521,21 +524,23 @@ export function OrdersTable({
                     />
                   </td>
 
-                  <td className={CELL_CLASS}>
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        title="Editar venta"
-                        aria-label={`Editar ${order.reference}`}
-                        aria-expanded={editingOrderId === order.id}
-                        className={`${ICON_BUTTON_CLASS} hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white`}
-                        onClick={() => setEditingOrderId(editingOrderId === order.id ? null : order.id)}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <DeleteOrderButton orderId={order.id} reference={order.reference} />
-                    </div>
-                  </td>
+                  {!readOnly && (
+                    <td className={CELL_CLASS}>
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          title="Editar venta"
+                          aria-label={`Editar ${order.reference}`}
+                          aria-expanded={editingOrderId === order.id}
+                          className={`${ICON_BUTTON_CLASS} hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white`}
+                          onClick={() => setEditingOrderId(editingOrderId === order.id ? null : order.id)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <DeleteOrderButton orderId={order.id} reference={order.reference} />
+                      </div>
+                    </td>
+                  )}
                 </tr>
 
                 {isPaymentsOpen && (

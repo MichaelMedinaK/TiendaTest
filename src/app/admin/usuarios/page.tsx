@@ -15,9 +15,9 @@ export default async function UsersPage() {
     return <FeedbackMessage tone="error" message={result.error} />;
   }
 
-  // Quien puede abastecer a un revendedor: tenderos y administradores activos.
+  // Quien puede abastecer a un revendedor: tenderos activos.
   const suppliers = result.data
-    .filter((user) => user.isActive && (user.role === 'STAFF' || user.role === 'ADMIN'))
+    .filter((user) => user.isActive && user.role === 'STAFF')
     .map(({ id, name, email }) => ({ id, name, email }));
 
   return (

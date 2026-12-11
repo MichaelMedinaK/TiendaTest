@@ -6,26 +6,31 @@ import { usePathname } from 'next/navigation';
 
 import { type MouseEvent } from 'react';
 
+import type { Role } from '@prisma/client';
+
 import { requestOpenFormPanel } from '@/components/FormPanel';
 import { NEW_PRODUCT_ANCHOR, NEW_SALE_ANCHOR, NEW_USER_ANCHOR } from '@/lib/constants';
 
 const SALES_ROUTE = '/admin/ventas';
 
-/** Acceso rapido de cada seccion: abre el formulario de alta correspondiente. El inicio muestra las ventas, asi que ofrece "Nueva venta". */
+/**
+ * Acceso rapido de cada seccion: abre el formulario de alta correspondiente. El inicio muestra las ventas, asi que
+ * ofrece "Nueva venta". `sellersOnly`: el administrador no vende ni tiene inventario, asi que no lo ve.
+ */
 const QUICK_ADD_ACTIONS = [
-  { route: SALES_ROUTE, label: 'Nueva venta', target: SALES_ROUTE, anchor: NEW_SALE_ANCHOR },
-  { route: '/admin/dashboard', label: 'Nueva venta', target: SALES_ROUTE, anchor: NEW_SALE_ANCHOR },
-  { route: '/admin/inventario', label: 'Agregar al inventario', target: '/admin/inventario', anchor: NEW_PRODUCT_ANCHOR },
-  { route: '/admin/catalogo', label: 'Nuevo producto', target: '/admin/catalogo', anchor: NEW_PRODUCT_ANCHOR },
-  { route: '/admin/usuarios', label: 'Nuevo usuario', target: '/admin/usuarios', anchor: NEW_USER_ANCHOR },
+  { route: SALES_ROUTE, label: 'Nueva venta', target: SALES_ROUTE, anchor: NEW_SALE_ANCHOR, sellersOnly: true },
+  { route: '/admin/dashboard', label: 'Nueva venta', target: SALES_ROUTE, anchor: NEW_SALE_ANCHOR, sellersOnly: true },
+  { route: '/admin/inventario', label: 'Agregar al inventario', target: '/admin/inventario', anchor: NEW_PRODUCT_ANCHOR, sellersOnly: true },
+  { route: '/admin/catalogo', label: 'Nuevo producto', target: '/admin/catalogo', anchor: NEW_PRODUCT_ANCHOR, sellersOnly: false },
+  { route: '/admin/usuarios', label: 'Nuevo usuario', target: '/admin/usuarios', anchor: NEW_USER_ANCHOR, sellersOnly: false },
 ];
 
 /** Boton flotante "+ Nuevo ..." segun la seccion actual: siempre a mano, sin volver al inicio de la pagina. */
-export function QuickAddButton() {
+export function QuickAddButton({ role }: { role: Role }) {
   const pathname = usePathname();
   const action = QUICK_ADD_ACTIONS.find(({ route }) => pathname.startsWith(route));
 
-  if (!action) {
+  if (!action || (action.sellersOnly && role === 'ADMIN')) {
     return null;
   }
 
