@@ -16,12 +16,33 @@ export function openDeliveriesFor(session: SessionPayload): Prisma.OrderWhereInp
   return {
     deliveryMethod: 'DELIVERY',
     deliveryStatus: { in: OPEN_DELIVERY_STATUSES },
-    ...(canHandleAnyOrder(session) ? {} : { sellerId: session.userId }),
+    ...(canHandleAnyOrder(session) ? {} : ordersVisibleTo(session.userId)),
   };
 }
 
-export function assertCanHandleOrder(session: SessionPayload, sellerId: string): void {
-  if (!canHandleAnyOrder(session)) {
-    assertOwnsInventory(session, sellerId);
+/** Ventas que un usuario ve: las que creo como vendedor y las que despacha desde su inventario (revendedor). */
+export function ordersVisibleTo(userId: string): Prisma.OrderWhereInput {
+  return { OR: [{ sellerId: userId }, { stockOwnerId: userId }] };
+}
+
+/**
+ * Ventas que mueven el inventario de un usuario (para sus reportes): las que despacha desde su stock y las propias
+ * que no se despachan desde el de un revendedor.
+ */
+export function ordersOfInventory(ownerId: string): Prisma.OrderWhereInput {
+  return { OR: [{ stockOwnerId: ownerId }, { sellerId: ownerId, stockOwnerId: null }] };
+}
+
+/** Inventario que respalda una venta: el del revendedor que la despacha o, si no hay, el del vendedor. */
+export function stockOwnerOf(order: { sellerId: string; stockOwnerId: string | null }): string {
+  return order.stockOwnerId ?? order.sellerId;
+}
+
+/** Atender una venta (estado de envio, cobros): el vendedor, el revendedor que la despacha, el admin o un domiciliario. */
+export function assertCanHandleOrder(session: SessionPayload, sellerId: string, stockOwnerId?: string | null): void {
+  if (canHandleAnyOrder(session) || (stockOwnerId && stockOwnerId === session.userId)) {
+    return;
   }
+
+  assertOwnsInventory(session, sellerId);
 }

@@ -4,15 +4,18 @@ import { Download, X } from 'lucide-react';
 import { type FormEvent, useState, useTransition } from 'react';
 
 import { generateSalesClosingPdf } from '@/actions/reports';
-import type { InventoryOwner } from '@/actions/products';
+import { type ClosingCountEntry } from '@/lib/load-sales-closing';
+import { getProducts, type InventoryOwner, type InventoryProduct } from '@/actions/products';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CARD_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
 import { downloadPdf } from '@/lib/download-pdf';
-import { formatUserLabel, getStoreDayKey } from '@/lib/format';
+import { formatProductLabel, formatUserLabel, getStoreDayKey } from '@/lib/format';
 
 interface SalesReportPanelProps {
-  /** Vendedores entre los que elegir; solo se muestra el selector si hay mas de uno (administrador). */
+  /** Vendedores entre los que elegir; solo se muestra el selector si hay mas de uno. */
   sellers: InventoryOwner[];
+  /** Ofrece "Todos" (solo el administrador); si no, se elige siempre un inventario concreto. */
+  includeAll?: boolean;
   /** Rango ya elegido en el historial: es el punto de partida del reporte. */
   initialRange: { from: string; to: string } | null;
   onClose: () => void;
@@ -31,18 +34,61 @@ const PRESETS = [
 const CHIP_CLASS = 'rounded-full border px-3 py-1 text-xs font-medium transition';
 
 /** Reporte de ventas por fechas en PDF: efectivo, deliverys, total a entregar, productos que salieron y pedidos. */
-export function SalesReportPanel({ sellers, initialRange, onClose }: SalesReportPanelProps) {
+export function SalesReportPanel({ sellers, includeAll = true, initialRange, onClose }: SalesReportPanelProps) {
   const toast = useFeedback();
   const [from, setFrom] = useState(initialRange?.from ?? day(0));
   const [to, setTo] = useState(initialRange?.to ?? day(0));
-  const [sellerId, setSellerId] = useState('');
+  const [sellerId, setSellerId] = useState(includeAll ? '' : (sellers[0]?.id ?? ''));
   const [isPending, startTransition] = useTransition();
+  const [isLoadingProducts, startLoadingProducts] = useTransition();
+  const [countProducts, setCountProducts] = useState<InventoryProduct[] | null>(null);
+  const [counts, setCounts] = useState<Record<string, string>>({});
+
+  // Con un solo inventario posible (un tendero) o un vendedor elegido se puede contar; con "Todos" no.
+  const countOwnerId = sellerId || (sellers.length === 1 ? sellers[0].id : '');
+
+  const resetCount = () => {
+    setCountProducts(null);
+    setCounts({});
+  };
+
+  const handleLoadProducts = () => {
+    startLoadingProducts(async () => {
+      const result = await getProducts(countOwnerId);
+
+      if (!result.success) {
+        toast.error(result.error);
+        return;
+      }
+
+      setCountProducts(result.data);
+      setCounts({});
+    });
+  };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const entries: ClosingCountEntry[] = [];
+
+    for (const product of countProducts ?? []) {
+      const raw = (counts[product.inventoryItemId] ?? '').trim();
+
+      if (raw === '') {
+        continue;
+      }
+
+      const counted = Number(raw);
+
+      if (!Number.isInteger(counted) || counted < 0) {
+        toast.error(`La cantidad de "${product.name}" debe ser un entero de 0 o mas`);
+        return;
+      }
+
+      entries.push({ inventoryItemId: product.inventoryItemId, counted });
+    }
 
     startTransition(async () => {
-      const result = await generateSalesClosingPdf(sellerId || undefined, { from, to });
+      const result = await generateSalesClosingPdf(sellerId || undefined, { from, to }, entries);
 
       if (!result.success) {
         toast.error(result.error);
@@ -119,8 +165,15 @@ export function SalesReportPanel({ sellers, initialRange, onClose }: SalesReport
           {sellers.length > 1 && (
             <label>
               <span className={LABEL_CLASS}>Vendedor</span>
-              <select className={INPUT_CLASS} value={sellerId} onChange={(event) => setSellerId(event.target.value)}>
-                <option value="">Todos</option>
+              <select
+                className={INPUT_CLASS}
+                value={sellerId}
+                onChange={(event) => {
+                  setSellerId(event.target.value);
+                  resetCount();
+                }}
+              >
+                {includeAll && <option value="">Todos</option>}
                 {sellers.map((seller) => (
                   <option key={seller.id} value={seller.id}>
                     {formatUserLabel(seller)}
@@ -133,6 +186,59 @@ export function SalesReportPanel({ sellers, initialRange, onClose }: SalesReport
             <Download className="h-4 w-4" />
             {isPending ? 'Generando...' : 'Descargar PDF'}
           </button>
+        </div>
+
+        <div className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+          <p className="text-sm font-semibold text-slate-900">Conteo del inventario (opcional)</p>
+          <p className="text-xs text-slate-600">
+            Escribe lo que tienes ahora de cada producto. El informe resta lo vendido al stock inicial, y lo que falta
+            contra tu conteo es lo que saco el vendedor: se cobra al precio real del catalogo y se suma al total a
+            entregar. El conteo se toma como el de la fecha &quot;Hasta&quot;. Los vacios no se cuentan.
+          </p>
+          {!countOwnerId ? (
+            <p className="text-xs text-slate-500">Elige un vendedor para poder contar su inventario.</p>
+          ) : !countProducts ? (
+            <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={isLoadingProducts} onClick={handleLoadProducts}>
+              {isLoadingProducts ? 'Cargando...' : 'Contar inventario'}
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <div className="max-h-72 overflow-y-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                <table className="w-full table-fixed border-collapse text-sm">
+                  <thead className="sticky top-0 bg-zinc-50 text-[11px] uppercase tracking-wider text-zinc-500 dark:bg-zinc-900">
+                    <tr>
+                      <th className="px-2 py-1.5 text-left font-medium">Producto</th>
+                      <th className="w-16 px-2 py-1.5 text-right font-medium">Sistema</th>
+                      <th className="w-20 px-2 py-1.5 text-right font-medium">Tengo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {countProducts.map((product) => (
+                      <tr key={product.inventoryItemId} className="border-t border-zinc-200 dark:border-zinc-800">
+                        <td className="break-words px-2 py-1.5 text-slate-900">{formatProductLabel(product)}</td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-slate-600">{product.stock}</td>
+                        <td className="px-2 py-1">
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            step={1}
+                            aria-label={`Cantidad que tengo de ${product.name}`}
+                            value={counts[product.inventoryItemId] ?? ''}
+                            onChange={(event) => setCounts((current) => ({ ...current, [product.inventoryItemId]: event.target.value }))}
+                            className={`${INPUT_CLASS} text-right tabular-nums`}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={resetCount}>
+                Quitar conteo
+              </button>
+            </div>
+          )}
         </div>
       </fieldset>
     </form>

@@ -72,6 +72,7 @@ model User {
   inventoryItems     InventoryItem[]
   inventoryMovements InventoryMovement[]
   orders             Order[]
+  ordersToFulfill    Order[]             @relation("OrderStockOwner")
   paymentsReceived   Payment[]           @relation("PaymentReceivedBy")
   paymentsVoided     Payment[]           @relation("PaymentVoidedBy")
   chatSent           ChatMessage[]       @relation("ChatSent")
@@ -91,13 +92,13 @@ model User {
 // El precio real (costo) y el precio de venta del catalogo son los de referencia; cada inventario puede
 // tener los suyos (ver InventoryItem).
 model Product {
-  id             String          @id @default(uuid())
+  id             String             @id @default(uuid())
   name           String
-  sku            String?         @unique
-  costPrice      Float           @default(0)
-  price          Float           @default(0)
-  isActive       Boolean         @default(true)
-  createdAt      DateTime        @default(now())
+  sku            String?            @unique
+  costPrice      Float              @default(0)
+  price          Float              @default(0)
+  isActive       Boolean            @default(true)
+  createdAt      DateTime           @default(now())
   owners         ProductOwner[]
   disabledFor    ProductExclusion[]
   inventoryItems InventoryItem[]
@@ -177,6 +178,8 @@ model InventoryMovement {
 model Order {
   id                   String         @id @default(uuid())
   sellerId             String
+  // Revendedor que despacha la venta: su inventario es el que se descuenta y el efectivo lo cobra el. Vacio = el stock es del vendedor.
+  stockOwnerId         String?
   reference            String
   kind                 OrderKind      @default(SALE)
   deliveryMethod       DeliveryMethod @default(PICKUP)
@@ -200,11 +203,13 @@ model Order {
   total                Float
   createdAt            DateTime       @default(now())
   seller               User           @relation(fields: [sellerId], references: [id])
+  stockOwner           User?          @relation("OrderStockOwner", fields: [stockOwnerId], references: [id])
   items                OrderItem[]
   payments             Payment[]
 
   @@index([createdAt])
   @@index([sellerId])
+  @@index([stockOwnerId])
   @@map("orders")
 }
 

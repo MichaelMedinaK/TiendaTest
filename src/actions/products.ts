@@ -28,6 +28,7 @@ import {
   assertOwnsInventory,
   resolveActingOwnerId,
   resolveOwnerFilter,
+  resolveSellableOwnerIds,
   resolveViewOwnerFilter,
 } from '@/lib/inventory-scope';
 import { INVENTORY_ROLES } from '@/lib/permissions';
@@ -157,17 +158,20 @@ export async function getProducts(owner?: string): Promise<ActionResult<Inventor
 export async function getSellableProducts(owner?: string): Promise<ActionResult<InventoryProduct[]>> {
   return executeAction('products.getSellableProducts', async () => {
     const session = await requireRole(...INVENTORY_ROLES);
-    const ownerFilter = resolveOwnerFilter(session, owner, false);
+    const adminFilter = session.role === 'ADMIN' ? resolveOwnerFilter(session, owner, false) : null;
+    // null = todos los inventarios (solo el administrador).
+    const ownerIds = adminFilter ? (adminFilter.ownerId ? [adminFilter.ownerId] : null) : await resolveSellableOwnerIds(session);
+    const ownerFilter = ownerIds ? { ownerId: { in: ownerIds } } : {};
 
     const [items, catalog, owners, exclusions] = await Promise.all([
       prisma.inventoryItem.findMany({ where: ownerFilter, include: ITEM_WITH_PRODUCT }),
       prisma.product.findMany({ where: { isActive: true }, include: { owners: { select: { userId: true } } } }),
       prisma.user.findMany({
-        where: { isActive: true, role: { in: INVENTORY_ROLES }, ...(ownerFilter.ownerId ? { id: ownerFilter.ownerId } : {}) },
+        where: { isActive: true, role: { in: INVENTORY_ROLES }, ...(ownerIds ? { id: { in: ownerIds } } : {}) },
         select: { id: true, role: true, supplierId: true },
       }),
       prisma.productExclusion.findMany({
-        where: ownerFilter.ownerId ? { userId: ownerFilter.ownerId } : {},
+        where: ownerIds ? { userId: { in: ownerIds } } : {},
         select: { userId: true, productId: true },
       }),
     ]);

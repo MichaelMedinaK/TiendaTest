@@ -51,6 +51,8 @@ interface OrderFormProps {
   sellers?: InventoryOwner[];
   /** Al registrar: vendedor inicial (el usuario en sesion). */
   currentUserId?: string;
+  /** Revendedores del tendero: la venta puede despacharse desde el inventario de uno de ellos. */
+  resellers?: InventoryOwner[];
   onFinished?: () => void;
 }
 
@@ -93,7 +95,7 @@ const createEmptyLine = (): OrderLine => ({
 /** Al editar, una linea solo queda como precio manual si no coincide con el precio actual del catalogo. */
 const createLinesFromOrder = (order: OrderWithItems, products: InventoryProduct[]): OrderLine[] => {
   const inventoryPrices = new Map(
-    products.filter((product) => product.ownerId === order.sellerId).map((product) => [product.id, product.price]),
+    products.filter((product) => product.ownerId === (order.stockOwnerId ?? order.sellerId)).map((product) => [product.id, product.price]),
   );
 
   return order.items.map((item) => ({
@@ -104,19 +106,21 @@ const createLinesFromOrder = (order: OrderWithItems, products: InventoryProduct[
   }));
 };
 
-export function OrderForm({ products, shippingRate, order, sellers = [], currentUserId, onFinished }: OrderFormProps) {
+export function OrderForm({ products, shippingRate, order, sellers = [], currentUserId, resellers = [], onFinished }: OrderFormProps) {
   const router = useRouter();
   const toast = useFeedback();
   const isEditing = Boolean(order);
-  // La venta usa solo el inventario del vendedor asignado.
+  // La venta usa solo el inventario del vendedor asignado o, si la despacha un revendedor, el de ese revendedor.
   const [sellerId, setSellerId] = useState(order?.sellerId ?? currentUserId ?? '');
+  const [stockOwnerId, setStockOwnerId] = useState(order?.stockOwnerId ?? '');
+  const inventoryOwnerId = stockOwnerId || sellerId;
   // Lista de productos propia del formulario: se recarga desde el servidor sin tocar lo que ya se escribio en la venta.
   const [catalogProducts, setCatalogProducts] = useState(products);
   const [isRefreshingProducts, setIsRefreshingProducts] = useState(false);
   const lastRefreshAt = useRef(0);
   const sellerProducts = useMemo(
-    () => (sellerId ? catalogProducts.filter((product) => product.ownerId === sellerId) : catalogProducts),
-    [catalogProducts, sellerId],
+    () => (inventoryOwnerId ? catalogProducts.filter((product) => product.ownerId === inventoryOwnerId) : catalogProducts),
+    [catalogProducts, inventoryOwnerId],
   );
   const [lines, setLines] = useState<OrderLine[]>(
     order ? createLinesFromOrder(order, products) : [createEmptyLine()],
@@ -193,11 +197,11 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
   const reservedByProduct = useMemo(
     () =>
       new Map(
-        order && sellerId === order.sellerId && order.deliveryStatus !== 'CANCELLED'
+        order && inventoryOwnerId === (order.stockOwnerId ?? order.sellerId) && order.deliveryStatus !== 'CANCELLED'
           ? order.items.map((item) => [item.productId, item.quantity])
           : [],
       ),
-    [order, sellerId],
+    [order, inventoryOwnerId],
   );
 
   // Al editar, un producto que la venta ya tenia conserva el precio con el que se vendio (hasta que se cambie a mano).
@@ -269,6 +273,7 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
     const input = {
       reference: String(formData.get('reference') ?? ''),
       sellerId,
+      stockOwnerId: stockOwnerId || null,
       kind,
       deliveryMethod: isErrand ? ('DELIVERY' as const) : deliveryMethod,
       address,
@@ -373,6 +378,33 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
                 </option>
               ))}
             </select>
+          </div>
+        )}
+
+        {resellers.length > 0 && (
+          <div className="sm:col-span-2">
+            <label className={LABEL_CLASS} htmlFor="stockOwnerId">
+              Despacha desde el inventario de
+            </label>
+            <select
+              id="stockOwnerId"
+              className={INPUT_CLASS}
+              value={stockOwnerId}
+              onChange={(event) => {
+                setStockOwnerId(event.target.value);
+                setLines([createEmptyLine()]);
+              }}
+            >
+              <option value="">Mi inventario</option>
+              {resellers.map((reseller) => (
+                <option key={reseller.id} value={reseller.id}>
+                  {formatUserLabel(reseller)} (revendedor)
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-slate-500">
+              Con un revendedor, la venta queda a tu nombre pero se descuenta su stock y el cobra el efectivo.
+            </p>
           </div>
         )}
 

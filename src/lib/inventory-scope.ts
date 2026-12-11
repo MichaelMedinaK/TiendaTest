@@ -45,6 +45,28 @@ export async function resolveViewOwnerFilter(session: SessionPayload, requested:
   return { ownerId: reseller ? reseller.id : session.userId };
 }
 
+/** Inventarios de los que un usuario puede ofrecer productos para vender: el propio y, si es tendero, el de sus revendedores. */
+export async function resolveSellableOwnerIds(session: SessionPayload): Promise<string[]> {
+  if (session.role !== 'STAFF') {
+    return [session.userId];
+  }
+
+  const resellers = await prisma.user.findMany({
+    where: { supplierId: session.userId, isActive: true, role: 'RESELLER' },
+    select: { id: true },
+  });
+
+  return [session.userId, ...resellers.map((reseller) => reseller.id)];
+}
+
+/**
+ * Filtro de inventario para los reportes: el administrador elige uno o todos; un tendero, el propio o el de uno de sus
+ * revendedores; los demas, el propio.
+ */
+export async function resolveReportOwnerFilter(session: SessionPayload, requested: string | undefined): Promise<{ ownerId?: string }> {
+  return session.role === 'ADMIN' ? resolveOwnerFilter(session, requested, true) : resolveViewOwnerFilter(session, requested);
+}
+
 /** Dueno con el que se consulta un inventario: el administrador puede elegir a otro usuario activo (solo lectura). */
 export async function resolveActingOwnerId(session: SessionPayload, requestedOwnerId?: string): Promise<string> {
   if (session.role !== 'ADMIN' || !requestedOwnerId || requestedOwnerId === session.userId) {

@@ -50,7 +50,7 @@ export async function registerPayment(orderId: string, input: PaymentInput): Pro
         throw new OrderNotFoundError(orderId);
       }
 
-      assertCanHandleOrder(session, current.sellerId);
+      assertCanHandleOrder(session, current.sellerId, current.stockOwnerId);
 
       if (current.deliveryStatus === DeliveryStatus.CANCELLED) {
         throw new ValidationError('No se puede registrar un cobro en un pedido cancelado');
@@ -104,7 +104,7 @@ export async function updatePayment(paymentId: string, input: PaymentInput): Pro
         throw new ValidationError('No se puede modificar un cobro anulado');
       }
 
-      assertCanHandleOrder(session, payment.order.sellerId);
+      assertCanHandleOrder(session, payment.order.sellerId, payment.order.stockOwnerId);
 
       if (payment.order.deliveryStatus === DeliveryStatus.CANCELLED) {
         throw new ValidationError('No se puede modificar un cobro de un pedido cancelado');
@@ -142,7 +142,7 @@ export async function voidPayment(paymentId: string, reason: string): Promise<Ac
     const order = await prisma.$transaction(async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
-        include: { order: { select: { sellerId: true } } },
+        include: { order: { select: { sellerId: true, stockOwnerId: true } } },
       });
 
       if (!payment) {
@@ -153,7 +153,7 @@ export async function voidPayment(paymentId: string, reason: string): Promise<Ac
         throw new ValidationError('El cobro ya esta anulado');
       }
 
-      assertCanHandleOrder(session, payment.order.sellerId);
+      assertCanHandleOrder(session, payment.order.sellerId, payment.order.stockOwnerId);
 
       await transaction.payment.update({
         where: { id: paymentId },

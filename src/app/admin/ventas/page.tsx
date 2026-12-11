@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { getOrders } from '@/actions/orders';
-import { getInventoryOwners, getSellableProducts } from '@/actions/products';
+import { getInventoryOwners, getSellableProducts, getViewableInventoryOwners } from '@/actions/products';
 import { FeedbackMessage } from '@/components/ui/FeedbackMessage';
 import { LOGIN_ROUTE } from '@/lib/constants';
 import { getCurrentSession } from '@/lib/session';
@@ -20,21 +20,24 @@ export default async function SalesPage() {
     redirect(LOGIN_ROUTE);
   }
 
-  // 'ALL': el administrador vende desde cualquier inventario; un tendero recibe solo el suyo.
-  const [productsResult, ordersResult, ownersResult] = await Promise.all([
+  // 'ALL': el administrador ve cualquier inventario; un tendero recibe el suyo y el de sus revendedores.
+  const [productsResult, ordersResult, ownersResult, viewableResult] = await Promise.all([
     getSellableProducts('ALL'),
     getOrders(),
     getInventoryOwners(),
+    getViewableInventoryOwners(),
   ]);
 
-  if (!productsResult.success || !ordersResult.success || !ownersResult.success) {
-    const failure = [productsResult, ordersResult, ownersResult].find((result) => !result.success);
+  if (!productsResult.success || !ordersResult.success || !ownersResult.success || !viewableResult.success) {
+    const failure = [productsResult, ordersResult, ownersResult, viewableResult].find((result) => !result.success);
     return <FeedbackMessage tone="error" message={(failure as { error: string }).error} />;
   }
 
   const shippingRate = await getShippingRate();
   // El administrador solo consulta las ventas: las crean y editan los tenderos y revendedores.
   const isReadOnly = session.role === 'ADMIN';
+  // Un tendero puede despachar una venta desde el inventario de un revendedor y sacar su reporte.
+  const resellers = session.role === 'STAFF' ? viewableResult.data.filter((owner) => owner.id !== session.userId) : [];
 
   return (
     <section className="space-y-6">
@@ -53,6 +56,7 @@ export default async function SalesPage() {
           products={productsResult.data}
           shippingRate={shippingRate}
           sellers={ownersResult.data}
+          resellers={resellers}
           currentUserId={session.userId}
         />
       )}
@@ -63,6 +67,10 @@ export default async function SalesPage() {
           orders={ordersResult.data}
           products={productsResult.data}
           sellers={ownersResult.data}
+          reportSellers={viewableResult.data}
+          reportIncludeAll={session.role === 'ADMIN'}
+          resellers={resellers}
+          currentUserId={session.userId}
           shippingRate={shippingRate}
           showSeller={session.role === 'ADMIN'}
           canBulkDelete={session.role === 'ADMIN'}

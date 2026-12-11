@@ -1,10 +1,13 @@
 'use client';
 
-import { Scale, TableProperties } from 'lucide-react';
-import { useState } from 'react';
+import { Download, Scale, TableProperties } from 'lucide-react';
+import { useState, useTransition } from 'react';
 
 import type { InventoryProduct } from '@/actions/products';
+import { exportInventoryExcel } from '@/actions/reports';
+import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
+import { downloadFile, XLSX_MIME_TYPE } from '@/lib/download-file';
 
 import { InventoryCompare } from './InventoryCompare';
 import { InventorySheet } from './InventorySheet';
@@ -26,8 +29,24 @@ export function InventoryView({
   /** Solo mirar: sin formularios de precio ni de movimientos. */
   readOnly?: boolean;
 }) {
+  const feedback = useFeedback();
   const [isEditingAll, setIsEditingAll] = useState(false);
   const [isComparing, setIsComparing] = useState(false);
+  const [isExporting, startExporting] = useTransition();
+
+  const handleExport = () => {
+    startExporting(async () => {
+      const result = await exportInventoryExcel(ownerId);
+
+      if (!result.success) {
+        feedback.error(result.error);
+        return;
+      }
+
+      downloadFile(result.data.filename, result.data.bytes, XLSX_MIME_TYPE);
+      feedback.success('Excel del stock generado');
+    });
+  };
 
   if (isComparing) {
     return (
@@ -59,6 +78,10 @@ export function InventoryView({
       <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsComparing(true)}>
         <Scale className="h-4 w-4" />
         Comparar
+      </button>
+      <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={isExporting} onClick={handleExport}>
+        <Download className="h-4 w-4" />
+        {isExporting ? 'Generando...' : 'Descargar Excel'}
       </button>
       {canEditAll && (
         <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsEditingAll(true)}>

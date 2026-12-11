@@ -3,8 +3,9 @@ import 'server-only';
 import { ValidationError } from './errors';
 import { formatUserLabel, toStoreDay } from './format';
 import { effectiveCostPrice, effectiveSalePrice } from './inventory-prices';
-import { resolveOwnerFilter } from './inventory-scope';
+import { resolveReportOwnerFilter } from './inventory-scope';
 import { ORDER_WITH_ITEMS } from './order-include';
+import { ordersOfInventory } from './order-access';
 import { INVENTORY_ROLES } from './permissions';
 import { prisma } from './prisma';
 import { buildSettlement, closingStock } from './report-closing';
@@ -22,7 +23,7 @@ export async function loadSalesReport(owner: string | undefined, requested: Repo
   if (period.from && period.to && period.from > period.to) {
     throw new ValidationError('La fecha desde no puede ser posterior a la fecha hasta');
   }
-  const { ownerId } = resolveOwnerFilter(session, owner, true);
+  const { ownerId } = await resolveReportOwnerFilter(session, owner);
   const [items, allOrders, selectedOwner] = await prisma.$transaction([
     prisma.inventoryItem.findMany({
       where: { ownerId },
@@ -37,7 +38,7 @@ export async function loadSalesReport(owner: string | undefined, requested: Repo
       },
       orderBy: [{ product: { name: 'asc' } }, { ownerId: 'asc' }],
     }),
-    prisma.order.findMany({ where: { sellerId: ownerId }, include: ORDER_WITH_ITEMS, orderBy: { createdAt: 'desc' } }),
+    prisma.order.findMany({ where: ownerId ? ordersOfInventory(ownerId) : {}, include: ORDER_WITH_ITEMS, orderBy: { createdAt: 'desc' } }),
     prisma.user.findUnique({ where: { id: ownerId ?? session.userId }, select: { name: true, email: true } }),
   ], { isolationLevel: 'RepeatableRead' });
 

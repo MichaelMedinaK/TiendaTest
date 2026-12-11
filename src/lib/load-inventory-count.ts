@@ -5,6 +5,7 @@ import { formatUserLabel } from './format';
 import type { InventoryCountInput } from './inventory-count-pdf';
 import { assertCanViewInventory } from './inventory-scope';
 import { ORDER_WITH_ITEMS } from './order-include';
+import { ordersOfInventory } from './order-access';
 import { INVENTORY_ROLES } from './permissions';
 import { prisma } from './prisma';
 import { buildSettlement } from './report-closing';
@@ -55,7 +56,7 @@ export async function loadInventoryCount(
       where: { ownerId },
       include: { product: { select: { name: true, sku: true, costPrice: true } } },
     }),
-    prisma.order.findMany({ where: { sellerId: ownerId }, include: ORDER_WITH_ITEMS, orderBy: { createdAt: 'asc' } }),
+    prisma.order.findMany({ where: ordersOfInventory(ownerId), include: ORDER_WITH_ITEMS, orderBy: { createdAt: 'asc' } }),
   ]);
 
   if (!owner) {

@@ -135,6 +135,10 @@ export function OrdersTable({
   orders,
   products,
   sellers = [],
+  reportSellers,
+  reportIncludeAll = true,
+  resellers = [],
+  currentUserId,
   shippingRate,
   showSeller = false,
   canBulkDelete = false,
@@ -143,6 +147,14 @@ export function OrdersTable({
   orders: OrderWithItems[];
   products: InventoryProduct[];
   sellers?: InventoryOwner[];
+  /** Inventarios entre los que elegir en el reporte PDF (por defecto, los mismos vendedores). */
+  reportSellers?: InventoryOwner[];
+  /** Ofrece "Todos los vendedores" en el reporte (solo el administrador). */
+  reportIncludeAll?: boolean;
+  /** Revendedores del tendero: una venta puede despacharse desde su inventario. */
+  resellers?: InventoryOwner[];
+  /** Usuario en sesion: solo edita o elimina las ventas que el creo (un revendedor que despacha no las edita). */
+  currentUserId?: string;
   shippingRate: ShippingRate;
   /** Muestra de que inventario salio cada venta (util para el administrador). */
   showSeller?: boolean;
@@ -327,7 +339,14 @@ export function OrdersTable({
         </div>
       </div>
 
-      {isReportOpen && <SalesReportPanel sellers={sellers} initialRange={dateRange} onClose={() => setIsReportOpen(false)} />}
+      {isReportOpen && (
+        <SalesReportPanel
+          sellers={reportSellers ?? sellers}
+          includeAll={reportIncludeAll}
+          initialRange={dateRange}
+          onClose={() => setIsReportOpen(false)}
+        />
+      )}
       {canBulkDelete && isDeleteDialogOpen && (
         <DeleteSalesByDateDialog
           orders={summaryOrders}
@@ -526,6 +545,7 @@ export function OrdersTable({
 
                   {!readOnly && (
                     <td className={CELL_CLASS}>
+                      {(!currentUserId || order.sellerId === currentUserId) && (
                       <div className="flex gap-1">
                         <button
                           type="button"
@@ -539,6 +559,7 @@ export function OrdersTable({
                         </button>
                         <DeleteOrderButton orderId={order.id} reference={order.reference} />
                       </div>
+                      )}
                     </td>
                   )}
                 </tr>
@@ -559,6 +580,7 @@ export function OrdersTable({
                         shippingRate={shippingRate}
                         order={order}
                         sellers={sellers}
+                        resellers={resellers}
                         onFinished={() => setEditingOrderId(null)}
                       />
                     </td>

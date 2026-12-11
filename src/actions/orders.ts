@@ -17,7 +17,7 @@ import { applyStockChange } from '@/lib/inventory-movements';
 import { effectiveCostPrice, effectiveSalePrice } from '@/lib/inventory-prices';
 import { assertCanModifyInventory, assertOwnsInventory, resolveActingOwnerId, resolveOwnerFilter } from '@/lib/inventory-scope';
 import type { SessionPayload } from '@/lib/jwt';
-import { assertCanHandleOrder, canHandleAnyOrder, openDeliveriesFor } from '@/lib/order-access';
+import { assertCanHandleOrder, openDeliveriesFor, ordersVisibleTo, stockOwnerOf } from '@/lib/order-access';
 import { ORDER_WITH_ITEMS } from '@/lib/order-include';
 import { refreshPaymentStatus } from '@/lib/payments';
 import { INVENTORY_ROLES } from '@/lib/permissions';
@@ -58,6 +58,8 @@ export interface OrderInput {
   reference: string;
   /** Solo el administrador: vendedor cuyo inventario se usa; al editar puede reasignar la venta. */
   sellerId?: string;
+  /** Un tendero: revendedor suyo que despacha la venta. Se descuenta su stock y el cobra el efectivo; vacio = el stock es del vendedor. */
+  stockOwnerId?: string | null;
   /** Venta de productos (por defecto) o tramite de cobro: solo direccion y monto, siempre a domicilio y sin productos. */
   kind?: OrderKind;
   deliveryMethod: DeliveryMethod;
@@ -93,7 +95,7 @@ export async function getOrders(seller?: string): Promise<ActionResult<OrderWith
     const { ownerId } = resolveOwnerFilter(session, seller, true);
 
     const orders = await prisma.order.findMany({
-      where: ownerId ? { sellerId: ownerId } : {},
+      where: ownerId ? ordersVisibleTo(ownerId) : {},
       include: ORDER_WITH_ITEMS,
       orderBy: { createdAt: 'desc' },
     });
@@ -136,15 +138,17 @@ export async function createOrder(input: OrderInput): Promise<ActionResult<Order
 
     const orderData = parseOrderInput(input, await getShippingRate());
     const sellerId = await resolveActingOwnerId(session, input.sellerId);
+    const stockOwnerId = await resolveStockOwnerId(sellerId, input.stockOwnerId);
+    const inventoryOwnerId = stockOwnerId ?? sellerId;
     const orderId = randomUUID();
     trace.addStep(`datos-validados:${orderData.items.length}-items`);
 
     const createdOrder = await prisma.$transaction(async (transaction) => {
-      const { orderItems, total } = await buildOrderItems(transaction, orderData.items, sellerId);
+      const { orderItems, total } = await buildOrderItems(transaction, orderData.items, inventoryOwnerId);
       trace.addStep('lineas-calculadas');
 
       await syncStock(transaction, {
-        sellerId,
+        sellerId: inventoryOwnerId,
         userId: session.userId,
         orderId,
         previous: [],
@@ -163,6 +167,7 @@ export async function createOrder(input: OrderInput): Promise<ActionResult<Order
           ...orderData.fields,
           deliveredAt: deliveryTimestamp(orderData.fields.deliveryStatus),
           sellerId,
+          stockOwnerId,
           total: orderTotal,
           paymentStatus: isPaid ? PaymentStatus.PAID : PaymentStatus.PENDING,
           items: { create: orderItems },
@@ -202,6 +207,9 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
     const orderData = parseOrderInput(input, await getShippingRate());
     // Se valida fuera de la transaccion: usa otra conexion y consumiria el tiempo de la transaccion abierta.
     const requestedSellerId = input.sellerId ? await resolveActingOwnerId(session, input.sellerId) : undefined;
+    // Quien edita es el vendedor (el administrador no modifica): el revendedor elegido debe ser suyo.
+    const requestedStockOwnerId =
+      input.stockOwnerId === undefined ? undefined : await resolveStockOwnerId(requestedSellerId ?? session.userId, input.stockOwnerId);
     trace.addStep('datos-validados');
 
     const updatedOrder = await prisma.$transaction(async (transaction) => {
@@ -216,18 +224,21 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
 
       assertOwnsInventory(session, currentOrder.sellerId);
       const sellerId = requestedSellerId ?? currentOrder.sellerId;
-      trace.addStep(`venta-cargada:${sellerId === currentOrder.sellerId ? 'mismo-vendedor' : 'cambia-vendedor'}`);
+      const stockOwnerId = requestedStockOwnerId === undefined ? currentOrder.stockOwnerId : requestedStockOwnerId;
+      const currentInventoryOwnerId = stockOwnerOf(currentOrder);
+      const inventoryOwnerId = stockOwnerId ?? sellerId;
+      trace.addStep(`venta-cargada:${inventoryOwnerId === currentInventoryOwnerId ? 'mismo-inventario' : 'cambia-inventario'}`);
 
       const agreed = {
         prices: new Map(currentOrder.items.map((item) => [item.productId, item.unitPrice])),
         costs: new Map(currentOrder.items.map((item) => [item.productId, item.unitCost])),
       };
-      const { orderItems, total } = await buildOrderItems(transaction, orderData.items, sellerId, agreed);
+      const { orderItems, total } = await buildOrderItems(transaction, orderData.items, inventoryOwnerId, agreed);
       trace.addStep('lineas-calculadas');
 
-      if (sellerId === currentOrder.sellerId) {
+      if (inventoryOwnerId === currentInventoryOwnerId) {
         await syncStock(transaction, {
-          sellerId,
+          sellerId: inventoryOwnerId,
           userId: session.userId,
           orderId,
           previous: holdsStock(currentOrder.deliveryStatus) ? currentOrder.items : [],
@@ -237,22 +248,22 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
         });
       } else {
         await syncStock(transaction, {
-          sellerId: currentOrder.sellerId,
+          sellerId: currentInventoryOwnerId,
           userId: session.userId,
           orderId,
           previous: holdsStock(currentOrder.deliveryStatus) ? currentOrder.items : [],
           next: [],
-          returnReason: 'Venta reasignada a otro vendedor',
-          saleReason: 'Venta reasignada a otro vendedor',
+          returnReason: 'Venta reasignada a otro inventario',
+          saleReason: 'Venta reasignada a otro inventario',
         });
         await syncStock(transaction, {
-          sellerId,
+          sellerId: inventoryOwnerId,
           userId: session.userId,
           orderId,
           previous: [],
           next: holdsStock(orderData.fields.deliveryStatus) ? orderItems : [],
-          returnReason: 'Venta reasignada a otro vendedor',
-          saleReason: 'Venta recibida de otro vendedor',
+          returnReason: 'Venta reasignada a otro inventario',
+          saleReason: 'Venta recibida de otro inventario',
         });
       }
       trace.addStep('stock-ajustado');
@@ -262,6 +273,7 @@ export async function updateOrder(orderId: string, input: OrderInput): Promise<A
         data: {
           ...orderData.fields,
           sellerId,
+          stockOwnerId,
           deliveredAt: deliveryTimestamp(orderData.fields.deliveryStatus, currentOrder.deliveryStatus),
           total: withCharges(total, orderData.fields),
           items: { deleteMany: {}, create: orderItems },
@@ -326,10 +338,10 @@ export async function updateDeliveryStatus(
         throw new OrderNotFoundError(orderId);
       }
 
-      assertCanHandleOrder(session, currentOrder.sellerId);
+      assertCanHandleOrder(session, currentOrder.sellerId, currentOrder.stockOwnerId);
 
       await syncStock(transaction, {
-        sellerId: currentOrder.sellerId,
+        sellerId: stockOwnerOf(currentOrder),
         userId: session.userId,
         orderId,
         previous: holdsStock(currentOrder.deliveryStatus) ? currentOrder.items : [],
@@ -374,7 +386,7 @@ export async function deleteOrder(orderId: string): Promise<ActionResult<void>> 
       assertOwnsInventory(session, currentOrder.sellerId);
 
       await syncStock(transaction, {
-        sellerId: currentOrder.sellerId,
+        sellerId: stockOwnerOf(currentOrder),
         userId: session.userId,
         orderId,
         previous: holdsStock(currentOrder.deliveryStatus) ? currentOrder.items : [],
@@ -420,7 +432,7 @@ export async function deleteOrders(orderIds: string[]): Promise<ActionResult<{ d
 
         for (const order of orders) {
           await syncStock(transaction, {
-            sellerId: order.sellerId,
+            sellerId: stockOwnerOf(order),
             userId: session.userId,
             orderId: order.id,
             previous: holdsStock(order.deliveryStatus) ? order.items : [],
@@ -443,15 +455,36 @@ export async function deleteOrders(orderIds: string[]): Promise<ActionResult<{ d
 }
 
 async function ensureOrderAccess(session: SessionPayload, orderId: string): Promise<void> {
-  const existingOrder = await prisma.order.findUnique({ where: { id: orderId }, select: { sellerId: true } });
+  const existingOrder = await prisma.order.findUnique({ where: { id: orderId }, select: { sellerId: true, stockOwnerId: true } });
 
   if (!existingOrder) {
     throw new OrderNotFoundError(orderId);
   }
 
-  if (!canHandleAnyOrder(session)) {
-    assertOwnsInventory(session, existingOrder.sellerId);
+  assertCanHandleOrder(session, existingOrder.sellerId, existingOrder.stockOwnerId);
+}
+
+/**
+ * Revendedor que despacha la venta: solo un tendero puede indicar uno y debe ser un revendedor activo suyo. Vacio, o el
+ * mismo vendedor, deja el stock en el inventario del vendedor.
+ */
+async function resolveStockOwnerId(sellerId: string, requested: string | null | undefined): Promise<string | null> {
+  const stockOwnerId = typeof requested === 'string' ? requested.trim() : '';
+
+  if (!stockOwnerId || stockOwnerId === sellerId) {
+    return null;
   }
+
+  const reseller = await prisma.user.findFirst({
+    where: { id: stockOwnerId, supplierId: sellerId, isActive: true, role: 'RESELLER' },
+    select: { id: true },
+  });
+
+  if (!reseller) {
+    throw new ValidationError('Solo puedes asignar la venta a uno de tus revendedores activos');
+  }
+
+  return reseller.id;
 }
 
 function parseOrderInput(input: OrderInput, shippingRate: ShippingRate) {

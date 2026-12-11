@@ -1,14 +1,50 @@
 'use server';
 
 import { executeAction } from '@/lib/action-runner';
-import { formatProductLabel, getStoreDayKey } from '@/lib/format';
+import { formatDateTime, formatProductLabel, formatUserLabel, getStoreDayKey } from '@/lib/format';
 import { buildInventoryCountPdf } from '@/lib/inventory-count-pdf';
+import { buildStockWorkbook } from '@/lib/inventory-excel';
+import { assertCanViewInventory } from '@/lib/inventory-scope';
 import { type InventoryCountEntry, loadInventoryCount } from '@/lib/load-inventory-count';
-import { loadSalesClosing } from '@/lib/load-sales-closing';
+import { type ClosingCountEntry, loadSalesClosing } from '@/lib/load-sales-closing';
 import { loadSalesReport } from '@/lib/load-sales-report';
+import { INVENTORY_ROLES } from '@/lib/permissions';
+import { prisma } from '@/lib/prisma';
 import { buildReportPdf } from '@/lib/report-pdf';
 import type { ReportPeriod } from '@/lib/report-summary';
 import { buildSalesClosingPdf } from '@/lib/sales-closing-pdf';
+import { requireRole } from '@/lib/session';
+import { ValidationError } from '@/lib/errors';
+
+/** Excel con el stock actual de un inventario, valorado al precio real del catalogo. Lo descarga quien puede mirarlo. */
+export async function exportInventoryExcel(ownerId: string) {
+  return executeAction('reports.exportInventoryExcel', async (trace) => {
+    const session = await requireRole(...INVENTORY_ROLES);
+    trace.setBusinessId(ownerId);
+    await assertCanViewInventory(session, ownerId);
+
+    const [owner, items] = await Promise.all([
+      prisma.user.findUnique({ where: { id: ownerId }, select: { name: true, email: true } }),
+      prisma.inventoryItem.findMany({
+        where: { ownerId },
+        select: { stock: true, product: { select: { name: true, sku: true, costPrice: true } } },
+      }),
+    ]);
+
+    if (!owner) {
+      throw new ValidationError('No se encontro el inventario');
+    }
+
+    const bytes = await buildStockWorkbook(
+      formatUserLabel(owner),
+      formatDateTime(new Date()),
+      items.map((item) => ({ name: item.product.name, sku: item.product.sku, stock: item.stock, costPrice: item.product.costPrice })),
+    );
+    trace.addStep(`stock-excel:${items.length}-productos`);
+
+    return { filename: `stock-${getStoreDayKey()}.xlsx`, bytes };
+  });
+}
 
 /**
  * PDF del conteo de un inventario (desde Comparar): efectivo del rango, deliverys, lo que el vendedor saco al precio
@@ -28,10 +64,10 @@ export async function generateInventoryCountPdf(ownerId: string, counts: Invento
   });
 }
 
-/** PDF del reporte de ventas por fechas (efectivo, deliverys, total a entregar, productos y pedidos) desde Ventas. */
-export async function generateSalesClosingPdf(owner: string | undefined, period: ReportPeriod) {
+/** PDF del reporte de ventas por fechas (inventario, efectivo, deliverys, total a entregar, productos y pedidos); con conteo opcional. */
+export async function generateSalesClosingPdf(owner: string | undefined, period: ReportPeriod, counts?: ClosingCountEntry[]) {
   return executeAction('reports.generateSalesClosingPdf', async (trace) => {
-    const report = await loadSalesClosing(owner, period);
+    const report = await loadSalesClosing(owner, period, counts);
     trace.addStep(`reporte-datos:${report.orders.length}-pedidos`);
 
     const range = [report.period.from, report.period.to].filter(Boolean).join('_a_') || getStoreDayKey();

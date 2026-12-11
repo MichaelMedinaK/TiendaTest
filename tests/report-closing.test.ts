@@ -8,6 +8,72 @@ import { buildPeriodSummary, getPeriodRange } from '../src/lib/period-summary';
 import { buildSettlement, closingStock } from '../src/lib/report-closing';
 import { buildReportPdf } from '../src/lib/report-pdf';
 import { buildReportSummary, filterOrdersByPeriod } from '../src/lib/report-summary';
+import { buildSalesClosingPdf, summarizeStockCount } from '../src/lib/sales-closing-pdf';
+import { planPeriodClose, settlePeriod, validateClose } from '../src/lib/weekly-settlement';
+
+test('liquidacion: efectivo - deliverys + faltante al costo, con sobrante, sin contar y monto negativo', () => {
+  const rows = [
+    { inventoryItemId: 'a', system: 4, counted: 2, costPrice: 25 },
+    { inventoryItemId: 'b', system: 1, counted: 3, costPrice: 10 },
+    { inventoryItemId: 'c', system: 5, counted: null, costPrice: 9 },
+  ];
+
+  assert.deepEqual(settlePeriod({ rows, cash: 100, deliveryFees: 30 }), {
+    missingUnits: 2, missingCost: 50, surplusUnits: 2, surplusCount: 1, uncountedCount: 1, amount: 120, direction: 'DELIVER',
+  });
+
+  const negative = settlePeriod({ rows: [], cash: 20, deliveryFees: 50 });
+  assert.equal(negative.amount, -30);
+  assert.equal(negative.direction, 'OWED_TO_USER');
+  assert.equal(settlePeriod({ rows: [], cash: 50, deliveryFees: 50 }).direction, 'EVEN');
+});
+
+test('el cierre deja el conteo como stock inicial del periodo nuevo y rechaza conteos invalidos', () => {
+  const rows = [
+    { inventoryItemId: 'a', system: 4, counted: 2, costPrice: 25 },
+    { inventoryItemId: 'b', system: 7, counted: 7, costPrice: 10 },
+    { inventoryItemId: 'c', system: 5, counted: null, costPrice: 9 },
+  ];
+  const plan = planPeriodClose({ rows, cash: 0, deliveryFees: 0 });
+
+  assert.deepEqual(plan.adjustments, [{ inventoryItemId: 'a', from: 4, to: 2 }]);
+  assert.deepEqual([...plan.openingStock], [['a', 2], ['b', 7], ['c', 5]]);
+  assert.equal(validateClose(rows).length, 0);
+  assert.equal(validateClose(rows, { requireFullCount: true }).length, 1);
+  assert.equal(validateClose([{ inventoryItemId: 'x', system: 1, counted: -1, costPrice: 1 }]).length, 1);
+});
+
+test('con conteo, lo que falta se cobra al precio real y se suma al efectivo menos deliverys', async () => {
+  const settlement = { cash: 500, transfers: 0, deliveryFees: 40, deliveriesCount: 4, withoutKmCount: 0, net: 460 };
+  const base = { owner: 'Maria', initial: 0, other: 0, received: 0, taken: 0, sold: 0 };
+  const rows = [
+    { ...base, name: 'Arroz', sku: null, initial: 6, sold: 2, stock: 4, counted: 2, catalogCost: 25 },
+    { ...base, name: 'Gaseosa', sku: null, initial: 14, stock: 14, counted: 8, catalogCost: 18 },
+    { ...base, name: 'Sobra', sku: null, stock: 1, counted: 3, catalogCost: 10 },
+    { ...base, name: 'Sin contar', sku: null, stock: 5, counted: null, catalogCost: 9 },
+  ];
+
+  assert.deepEqual(summarizeStockCount(rows, settlement), {
+    takenUnits: 8,
+    takenCost: 158,
+    surplusCount: 1,
+    uncountedCount: 1,
+    remainingUnits: 18,
+    toDeliver: 618,
+  });
+
+  const pdf = await buildSalesClosingPdf({
+    scopeLabel: 'Maria',
+    period: {},
+    orders: [],
+    summary: buildReportSummary([], []),
+    settlement,
+    stockRows: rows,
+    hasCount: true,
+    showSellers: false,
+  });
+  assert.ok((await PDFDocument.load(pdf)).getPageCount() >= 1);
+});
 
 const first = new Date('2026-06-01T15:00Z');
 const second = new Date('2026-06-02T15:00Z');
@@ -39,7 +105,7 @@ test('el cierre separa lo que entro de lo que se saco por salida o transferencia
 
 const seller = { id: 'v', name: 'Vendedora', email: 'v@example.invalid' };
 const sale: OrderWithItems = {
-  id: 'a', sellerId: 'v', seller, reference: 'Pedido A', kind: 'SALE', deliveryMethod: 'DELIVERY',
+  id: 'a', sellerId: 'v', stockOwnerId: null, seller, reference: 'Pedido A', kind: 'SALE', deliveryMethod: 'DELIVERY',
   deliveryStatus: 'DELIVERED', deliveredAt: second, address: 'Calle 1', scheduledDate: null, scheduledFrom: null,
   deliveryPostalCode: null, deliveryLocality: null, deliveryNeighborhood: null,
   scheduledTo: null, distanceKm: 1, shippingPrice: 5, extraAmount: 0, paymentMethod: 'TRANSFER', paymentStatus: 'PAID',
