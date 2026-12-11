@@ -42,6 +42,110 @@ export interface TransferResult {
   toStock: number;
 }
 
+export interface TransferAllResult {
+  products: number;
+  units: number;
+  /** Productos con stock que no se pasaron porque no estan en el catalogo del destinatario. */
+  skipped: string[];
+}
+
+/**
+ * Solo el administrador: pasa todo su stock positivo al inventario de un tendero o revendedor y deja al administrador
+ * en 0 (el administrador gestiona la pagina, no deberia tener stock). Es todo o nada: una sola transaccion.
+ */
+export async function transferAllStock(input: { toUserId: string; note?: string }): Promise<ActionResult<TransferAllResult>> {
+  return executeAction('transfers.transferAllStock', async (trace) => {
+    const session = await requireRole(Role.ADMIN);
+
+    const toUserId = requireText(input.toUserId, 'destinatario');
+    const note = optionalText(input.note, 300);
+    trace.setBusinessId(toUserId);
+
+    if (toUserId === session.userId) {
+      throw new ValidationError('Elige a otro usuario: no puedes transferirte stock a ti mismo');
+    }
+
+    const [sender, recipient] = await Promise.all([
+      prisma.user.findUnique({ where: { id: session.userId }, select: { id: true, name: true, email: true } }),
+      prisma.user.findUnique({
+        where: { id: toUserId },
+        select: { id: true, name: true, email: true, role: true, isActive: true, supplierId: true },
+      }),
+    ]);
+
+    if (!sender || !recipient) {
+      throw new UserNotFoundError(!sender ? session.userId : toUserId);
+    }
+
+    if (!recipient.isActive || !INVENTORY_ROLES.includes(recipient.role) || recipient.role === Role.ADMIN) {
+      throw new ValidationError('El destinatario no puede recibir stock');
+    }
+
+    const result = await prisma.$transaction(async (transaction) => {
+      const [items, visibleProducts] = await Promise.all([
+        transaction.inventoryItem.findMany({
+          where: { ownerId: sender.id, stock: { gt: 0 } },
+          include: { product: { select: { name: true } } },
+          orderBy: { product: { name: 'asc' } },
+        }),
+        transaction.product.findMany({ where: visibleInCatalog(catalogOwnerIdOf(recipient)), select: { id: true } }),
+      ]);
+
+      const visibleIds = new Set(visibleProducts.map((product) => product.id));
+      const transferId = randomUUID();
+      const suffix = note ? `: ${note}` : '';
+      const summary: TransferAllResult = { products: 0, units: 0, skipped: [] };
+
+      for (const item of items) {
+        if (!visibleIds.has(item.productId)) {
+          summary.skipped.push(item.product.name);
+          continue;
+        }
+
+        const recipientItem = await transaction.inventoryItem.upsert({
+          where: { ownerId_productId: { ownerId: recipient.id, productId: item.productId } },
+          update: {},
+          create: { ownerId: recipient.id, productId: item.productId },
+        });
+
+        const fromStock = await applyStockChange(transaction, {
+          inventoryItemId: item.id,
+          delta: -item.stock,
+          type: 'TRANSFER_OUT',
+          reason: `Transferencia a ${formatUserLabel(recipient)}${suffix}`,
+          userId: session.userId,
+          transferId,
+        });
+
+        if (fromStock === null) {
+          throw new InsufficientStockError(item.product.name, item.stock);
+        }
+
+        await applyStockChange(transaction, {
+          inventoryItemId: recipientItem.id,
+          delta: item.stock,
+          type: 'TRANSFER_IN',
+          reason: `Transferencia de ${formatUserLabel(sender)}${suffix}`,
+          userId: session.userId,
+          transferId,
+        });
+
+        summary.products += 1;
+        summary.units += item.stock;
+      }
+
+      return summary;
+    }, { timeout: 30_000 });
+
+    trace.addStep(`transferencia-total:${result.products}-productos`);
+    for (const route of TRANSFER_VIEWS) {
+      revalidatePath(route);
+    }
+
+    return result;
+  });
+}
+
 /**
  * Usuarios a los que se puede transferir stock: un tendero, a sus revendedores; un revendedor, a su tendero (para
  * devolver). El administrador puede transferir a cualquier tendero o revendedor activo.
