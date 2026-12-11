@@ -99,7 +99,8 @@ export function InventoryCompare({
       return;
     }
 
-    startTransition(async () => {      const result = await updateInventorySheet(
+    startTransition(async () => {
+      const result = await updateInventorySheet(
         ownerId,
         differences.map(({ product, counted }) => ({
           inventoryItemId: product.inventoryItemId,
