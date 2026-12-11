@@ -5,7 +5,8 @@ import { type FormEvent, useState, useTransition } from 'react';
 
 import { generateSalesClosingPdf } from '@/actions/reports';
 import { type ClosingCountEntry } from '@/lib/load-sales-closing';
-import { getProducts, type InventoryOwner, type InventoryProduct } from '@/actions/products';
+import { type InventoryOwner } from '@/actions/products';
+import { getReportCountProducts } from '@/actions/reports';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CARD_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
 import { downloadPdf } from '@/lib/download-pdf';
@@ -22,6 +23,14 @@ interface SalesReportPanelProps {
 }
 
 const day = (offset: number) => getStoreDayKey(offset);
+
+interface CountProduct {
+  inventoryItemId: string;
+  name: string;
+  sku: string | null;
+  stock: number;
+  owner: string;
+}
 
 const PRESETS = [
   { label: 'Hoy', from: () => day(0), to: () => day(0) },
@@ -41,7 +50,7 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
   const [sellerId, setSellerId] = useState(includeAll ? '' : (sellers[0]?.id ?? ''));
   const [isPending, startTransition] = useTransition();
   const [isLoadingProducts, startLoadingProducts] = useTransition();
-  const [countProducts, setCountProducts] = useState<InventoryProduct[] | null>(null);
+  const [countProducts, setCountProducts] = useState<CountProduct[] | null>(null);
   const [counts, setCounts] = useState<Record<string, string>>({});
 
   // Con un solo inventario posible (un tendero) o un vendedor elegido se puede contar; con "Todos" no.
@@ -54,7 +63,7 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
 
   const handleLoadProducts = () => {
     startLoadingProducts(async () => {
-      const result = await getProducts(countOwnerId);
+      const result = await getReportCountProducts(countOwnerId);
 
       if (!result.success) {
         toast.error(result.error);
@@ -215,7 +224,10 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
                   <tbody>
                     {countProducts.map((product) => (
                       <tr key={product.inventoryItemId} className="border-t border-zinc-200 dark:border-zinc-800">
-                        <td className="break-words px-2 py-1.5 text-slate-900">{formatProductLabel(product)}</td>
+                        <td className="break-words px-2 py-1.5 text-slate-900">
+                          {formatProductLabel(product)}
+                          <span className="block text-[11px] text-slate-500">{product.owner}</span>
+                        </td>
                         <td className="px-2 py-1.5 text-right tabular-nums text-slate-600">{product.stock}</td>
                         <td className="px-2 py-1">
                           <input

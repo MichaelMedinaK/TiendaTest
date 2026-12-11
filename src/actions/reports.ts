@@ -6,7 +6,7 @@ import { buildInventoryCountPdf } from '@/lib/inventory-count-pdf';
 import { buildStockWorkbook } from '@/lib/inventory-excel';
 import { assertCanViewInventory } from '@/lib/inventory-scope';
 import { type InventoryCountEntry, loadInventoryCount } from '@/lib/load-inventory-count';
-import { type ClosingCountEntry, loadSalesClosing } from '@/lib/load-sales-closing';
+import { type ClosingCountEntry, loadSalesClosing, resolveInventoryGroup } from '@/lib/load-sales-closing';
 import { loadSalesReport } from '@/lib/load-sales-report';
 import { INVENTORY_ROLES } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
@@ -15,6 +15,34 @@ import type { ReportPeriod } from '@/lib/report-summary';
 import { buildSalesClosingPdf } from '@/lib/sales-closing-pdf';
 import { requireRole } from '@/lib/session';
 import { ValidationError } from '@/lib/errors';
+
+/** Productos a contar para el reporte de un usuario: su inventario y el de sus revendedores, con el stock actual. */
+export async function getReportCountProducts(ownerId: string) {
+  return executeAction('reports.getReportCountProducts', async () => {
+    const session = await requireRole(...INVENTORY_ROLES);
+    await assertCanViewInventory(session, ownerId);
+    const group = await resolveInventoryGroup(ownerId);
+
+    const items = await prisma.inventoryItem.findMany({
+      where: { ownerId: { in: group } },
+      select: {
+        id: true,
+        stock: true,
+        owner: { select: { name: true, email: true } },
+        product: { select: { name: true, sku: true } },
+      },
+      orderBy: [{ product: { name: 'asc' } }],
+    });
+
+    return items.map((item) => ({
+      inventoryItemId: item.id,
+      name: item.product.name,
+      sku: item.product.sku,
+      stock: item.stock,
+      owner: formatUserLabel(item.owner),
+    }));
+  });
+}
 
 /** Excel con el stock actual de un inventario, valorado al precio real del catalogo. Lo descarga quien puede mirarlo. */
 export async function exportInventoryExcel(ownerId: string) {

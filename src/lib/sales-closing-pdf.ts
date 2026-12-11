@@ -92,7 +92,7 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
         ],
     input.stockRows.map((row) => {
       const gap = row.counted === null ? 0 : Math.max(row.stock - row.counted, 0);
-      const base = [formatProductLabel(row), String(row.initial), signed(row.other), row.sold > 0 ? `-${row.sold}` : '-', String(row.stock)];
+      const base = [formatProductLabel(row), String(row.initial), signed(row.other), signed(-row.sold), String(row.stock)];
 
       return {
         cells: hasCount
@@ -108,11 +108,17 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
     }),
     'No hay inventario en este periodo.',
   );
-  writer.note(
-    hasCount
-      ? 'Sistema = inicial + otros movimientos - vendido (ventas netas). Tengo es lo que se conto. Saco = Sistema - Tengo: lo que debio sacar el vendedor, valorado al precio real del catalogo (no al de venta). Tengo es el stock con el que empieza el siguiente periodo.'
-      : 'Queda = inicial + otros movimientos - vendido (ventas netas). Es el stock con el que empieza el siguiente periodo; un negativo son unidades por reponer.',
-  );
+  const notes = hasCount
+    ? [
+        'Sistema = inicial + otros movimientos - vendido (ventas netas). Tengo es lo que se conto.',
+        'Saco = Sistema - Tengo: lo que debio sacar el vendedor, al precio real del catalogo (no al de venta).',
+        'Tengo es el stock con el que empieza el siguiente periodo.',
+      ]
+    : [
+        'Queda = inicial + otros movimientos - vendido (ventas netas).',
+        'Es el stock con el que empieza el siguiente periodo; un negativo son unidades por reponer.',
+      ];
+  notes.forEach((note) => writer.note(note));
   if (hasCount && count.uncountedCount > 0) {
     writer.note(`* Sin contar (${count.uncountedCount}): se toma el stock del sistema y no cuentan como que saco.`);
   }

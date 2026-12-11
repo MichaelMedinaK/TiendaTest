@@ -23,6 +23,19 @@ export interface ClosingCountEntry {
  * Un tendero solo recibe lo suyo; el administrador elige un vendedor o todos. Con `counts` (lo que conto el usuario de
  * un solo inventario) lo que falta contra el sistema se toma como lo que saco el vendedor, al precio real del catalogo.
  */
+/**
+ * Inventarios que cubre el reporte de un usuario: el propio y, si es tendero, el de sus revendedores activos (ella crea
+ * las ventas y el revendedor las despacha desde su stock, asi que su cuenta se saca sobre ese inventario).
+ */
+export async function resolveInventoryGroup(ownerId: string): Promise<string[]> {
+  const resellers = await prisma.user.findMany({
+    where: { supplierId: ownerId, isActive: true, role: 'RESELLER' },
+    select: { id: true },
+  });
+
+  return [ownerId, ...resellers.map((reseller) => reseller.id)];
+}
+
 export async function loadSalesClosing(
   owner: string | undefined,
   requested: ReportPeriod,
@@ -44,11 +57,18 @@ export async function loadSalesClosing(
     throw new ValidationError('Para usar un conteo elige un solo vendedor');
   }
 
+  const group = ownerId ? await resolveInventoryGroup(ownerId) : null;
+  const ordersWhere = !ownerId
+    ? {}
+    : group && group.length > 1
+      ? { OR: [{ sellerId: ownerId }, { stockOwnerId: { in: group } }] }
+      : ordersOfInventory(ownerId);
+
   const [allOrders, selectedOwner, items] = await Promise.all([
-    prisma.order.findMany({ where: ownerId ? ordersOfInventory(ownerId) : {}, include: ORDER_WITH_ITEMS, orderBy: { createdAt: 'asc' } }),
+    prisma.order.findMany({ where: ordersWhere, include: ORDER_WITH_ITEMS, orderBy: { createdAt: 'asc' } }),
     ownerId ? prisma.user.findUnique({ where: { id: ownerId }, select: { name: true, email: true } }) : null,
     prisma.inventoryItem.findMany({
-      where: { ownerId },
+      where: group ? { ownerId: { in: group } } : {},
       select: {
         id: true,
         stock: true,
@@ -103,6 +123,6 @@ export async function loadSalesClosing(
     settlement: buildSettlement(allOrders, period),
     stockRows,
     hasCount: countedById.size > 0,
-    showSellers: !ownerId,
+    showSellers: !ownerId || (group?.length ?? 1) > 1,
   };
 }
