@@ -59,23 +59,17 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
 
   return (
     <section className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-slate-900">Inventario</h1>
-        <p className="text-sm text-slate-500">
-          Stock, precio real y precio de venta{owner ? ` de ${formatUserLabel(owner)}` : ''}
-        </p>
-      </header>
-
-      {isAdmin && <OwnerSelect owners={ownersResult.data} value={ownerId} />}
-
       <InventoryActions
         ownerId={ownerId}
+        description={`Stock, precio real y precio de venta${owner ? ` de ${formatUserLabel(owner)}` : ''}`}
         catalog={catalogResult.data}
         products={productsResult.data}
         movements={movementsResult.data}
         partners={partners}
         resellers={resellers}
-      />
+      >
+        {isAdmin && <OwnerSelect owners={ownersResult.data} value={ownerId} />}
+      </InventoryActions>
       <InventoryView
         ownerId={ownerId}
         products={productsResult.data}

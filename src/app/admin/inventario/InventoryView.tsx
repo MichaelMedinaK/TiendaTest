@@ -1,11 +1,12 @@
 'use client';
 
-import { TableProperties } from 'lucide-react';
+import { Scale, TableProperties } from 'lucide-react';
 import { useState } from 'react';
 
 import type { InventoryProduct } from '@/actions/products';
 import { SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
 
+import { InventoryCompare } from './InventoryCompare';
 import { InventorySheet } from './InventorySheet';
 import { InventoryTable } from './InventoryTable';
 
@@ -23,6 +24,11 @@ export function InventoryView({
   isResellerInventory: boolean;
 }) {
   const [isEditingAll, setIsEditingAll] = useState(false);
+  const [isComparing, setIsComparing] = useState(false);
+
+  if (isComparing) {
+    return <InventoryCompare key={ownerId} products={products} onClose={() => setIsComparing(false)} />;
+  }
 
   if (isEditingAll) {
     return (
@@ -39,12 +45,18 @@ export function InventoryView({
 
   return (
     <div className="space-y-3">
-      {canEditAll && products.length > 0 && (
-        <div className="flex justify-end">
-          <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsEditingAll(true)}>
-            <TableProperties className="h-4 w-4" />
-            Cambiar todo el inventario
+      {products.length > 0 && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsComparing(true)}>
+            <Scale className="h-4 w-4" />
+            Comparar
           </button>
+          {canEditAll && (
+            <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsEditingAll(true)}>
+              <TableProperties className="h-4 w-4" />
+              Cambiar todo el inventario
+            </button>
+          )}
         </div>
       )}
       <InventoryTable products={products} />

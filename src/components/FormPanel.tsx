@@ -49,14 +49,16 @@ interface FormPanelButtonProps {
   /** Texto del boton cuando esta abierto; hace falta distinguirlo si hay varios botones juntos. */
   openLabel?: string;
   onToggle: () => void;
+  /** Con varios botones juntos, solo la accion principal va en primario. */
+  variant?: 'primary' | 'secondary';
 }
 
-export function FormPanelButton({ isOpen, label, openLabel = 'Cerrar', onToggle }: FormPanelButtonProps) {
+export function FormPanelButton({ isOpen, label, openLabel = 'Cerrar', onToggle, variant = 'primary' }: FormPanelButtonProps) {
   return (
     <button
       type="button"
       aria-expanded={isOpen}
-      className={isOpen ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS}
+      className={isOpen || variant === 'secondary' ? SECONDARY_BUTTON_CLASS : PRIMARY_BUTTON_CLASS}
       onClick={onToggle}
     >
       {isOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
