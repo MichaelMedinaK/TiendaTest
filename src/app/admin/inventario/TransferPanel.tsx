@@ -32,22 +32,24 @@ export function TransferAllCard({ partners }: { partners: TransferPartner[] }) {
 
   const partner = partners.find((candidate) => candidate.id === toUserId);
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
     const note = String(new FormData(form).get('note') ?? '');
     setErrorMessage(null);
 
+    // La confirmacion va fuera de la transicion: dentro, React no llega a dibujar el cuadro y queda esperando.
+    const confirmed = await toast.confirm({
+      title: 'Pasar todo el inventario',
+      message: `Todo tu stock pasara a ${partner ? formatUserLabel(partner) : 'el destinatario'} y tu inventario quedara en 0.`,
+      confirmLabel: 'Pasar todo',
+    });
+
+    if (!confirmed) {
+      return;
+    }
+
     startTransition(async () => {
-      const confirmed = await toast.confirm({
-        title: 'Pasar todo el inventario',
-        message: `Todo tu stock pasara a ${partner ? formatUserLabel(partner) : 'el destinatario'} y tu inventario quedara en 0.`,
-      });
-
-      if (!confirmed) {
-        return;
-      }
-
       const result = await transferAllStock({ toUserId, note });
 
       if (!result.success) {
