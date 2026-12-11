@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { getMyResellers } from '@/actions/pricing';
-import { getAvailableCatalog, getInventoryOwners, getManualMovements, getProducts } from '@/actions/products';
+import { getAvailableCatalog, getManualMovements, getProducts, getViewableInventoryOwners } from '@/actions/products';
 import { getTransferPartners } from '@/actions/transfers';
 import { OwnerSelect } from '@/components/OwnerSelect';
 import { FeedbackMessage } from '@/components/ui/FeedbackMessage';
@@ -22,11 +22,20 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
     redirect(LOGIN_ROUTE);
   }
 
-  // Un tendero siempre ve su inventario; el administrador puede elegir el de cualquier usuario.
+  // Un tendero ve su inventario y el de sus revendedores (solo lectura); el administrador, el de cualquier usuario.
   const isAdmin = session.role === 'ADMIN';
-  const ownerId = isAdmin && duenio && duenio !== 'ALL' ? duenio : session.userId;
-  const [ownersResult, productsResult, catalogResult, movementsResult, partnersResult, resellersResult] = await Promise.all([
-    getInventoryOwners(),
+  const ownersResult = await getViewableInventoryOwners();
+
+  if (!ownersResult.success) {
+    return <FeedbackMessage tone="error" message={ownersResult.error} />;
+  }
+
+  const requestedOwner = duenio && duenio !== 'ALL' ? duenio : session.userId;
+  const ownerId = ownersResult.data.some((candidate) => candidate.id === requestedOwner) ? requestedOwner : session.userId;
+  const isOwnInventory = ownerId === session.userId;
+  const isReadOnly = !isAdmin && !isOwnInventory;
+
+  const [productsResult, catalogResult, movementsResult, partnersResult, resellersResult] = await Promise.all([
     getProducts(ownerId),
     getAvailableCatalog(ownerId),
     getManualMovements(ownerId),
@@ -38,10 +47,6 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
     return <FeedbackMessage tone="error" message={productsResult.error} />;
   }
 
-  if (!ownersResult.success) {
-    return <FeedbackMessage tone="error" message={ownersResult.error} />;
-  }
-
   if (!catalogResult.success) {
     return <FeedbackMessage tone="error" message={catalogResult.error} />;
   }
@@ -51,7 +56,6 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
   }
 
   // Transferir y fijar costos se hace desde el inventario propio, no al mirar el de otro usuario.
-  const isOwnInventory = ownerId === session.userId;
   const partners = isOwnInventory && partnersResult.success ? partnersResult.data : [];
   const resellers = isOwnInventory && resellersResult.success ? resellersResult.data : [];
 
@@ -61,20 +65,23 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
     <section className="space-y-6">
       <InventoryActions
         ownerId={ownerId}
-        description={`Stock, precio real y precio de venta${owner ? ` de ${formatUserLabel(owner)}` : ''}`}
+        description={`Stock, precio real y precio de venta${owner ? ` de ${formatUserLabel(owner)}` : ''}${isReadOnly ? ' (solo lectura)' : ''}`}
         catalog={catalogResult.data}
         products={productsResult.data}
         movements={movementsResult.data}
         partners={partners}
         resellers={resellers}
+        readOnly={isReadOnly}
       >
-        {isAdmin && <OwnerSelect owners={ownersResult.data} value={ownerId} />}
+        {ownersResult.data.length > 1 && <OwnerSelect owners={ownersResult.data} value={ownerId} />}
       </InventoryActions>
       <InventoryView
         ownerId={ownerId}
         products={productsResult.data}
-        canEditAll={isAdmin}
-        isResellerInventory={owner?.role === 'RESELLER'}
+        canEditAll={!isReadOnly}
+        // El costo de un revendedor lo fija su tendero (o el admin), nunca el propio revendedor.
+        isResellerInventory={isAdmin && owner?.role === 'RESELLER'}
+        readOnly={isReadOnly}
       />
     </section>
   );

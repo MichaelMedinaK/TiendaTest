@@ -16,12 +16,15 @@ export function InventoryView({
   products,
   canEditAll,
   isResellerInventory,
+  readOnly = false,
 }: {
   ownerId: string;
   products: InventoryProduct[];
-  /** Solo el administrador principal puede editar todo el inventario a la vez. */
+  /** Quien puede editar este inventario en bloque (su dueno o el administrador). */
   canEditAll: boolean;
   isResellerInventory: boolean;
+  /** Solo mirar: sin formularios de precio ni de movimientos. */
+  readOnly?: boolean;
 }) {
   const [isEditingAll, setIsEditingAll] = useState(false);
   const [isComparing, setIsComparing] = useState(false);
@@ -58,5 +61,11 @@ export function InventoryView({
     </>
   );
 
-  return <InventoryTable products={products} toolbarActions={products.length > 0 ? toolbarActions : null} />;
+  return (
+    <InventoryTable
+      products={products}
+      readOnly={readOnly}
+      toolbarActions={products.length > 0 ? toolbarActions : null}
+    />
+  );
 }

@@ -28,6 +28,23 @@ export function resolveOwnerFilter(
   return { ownerId: requested || session.userId };
 }
 
+/**
+ * Filtro para solo mirar un inventario: como `resolveOwnerFilter`, pero un tendero tambien puede mirar el de sus
+ * revendedores. Cualquier otro pedido ajeno se ignora y queda el inventario propio.
+ */
+export async function resolveViewOwnerFilter(session: SessionPayload, requested: string | undefined): Promise<{ ownerId?: string }> {
+  if (session.role === 'ADMIN' || !requested || requested === session.userId) {
+    return resolveOwnerFilter(session, requested, false);
+  }
+
+  const reseller = await prisma.user.findFirst({
+    where: { id: requested, supplierId: session.userId, isActive: true },
+    select: { id: true },
+  });
+
+  return { ownerId: reseller ? reseller.id : session.userId };
+}
+
 /** Dueno con el que se crea un producto o una venta: el administrador puede elegir a otro usuario activo. */
 export async function resolveActingOwnerId(session: SessionPayload, requestedOwnerId?: string): Promise<string> {
   if (session.role !== 'ADMIN' || !requestedOwnerId || requestedOwnerId === session.userId) {
@@ -46,8 +63,31 @@ export async function resolveActingOwnerId(session: SessionPayload, requestedOwn
   return requestedOwnerId;
 }
 
+/** El administrador gestiona la plataforma: mira inventarios y ventas, pero no tiene stock ni lo modifica. */
+export function assertCanModifyInventory(session: SessionPayload): void {
+  if (session.role === 'ADMIN') {
+    throw new ForbiddenError('El administrador solo puede consultar el inventario y las ventas, no modificarlos');
+  }
+}
+
+/** Para modificar: solo el dueno del inventario (el administrador nunca). */
 export function assertOwnsInventory(session: SessionPayload, ownerId: string): void {
-  if (session.role !== 'ADMIN' && session.userId !== ownerId) {
+  assertCanModifyInventory(session);
+
+  if (session.userId !== ownerId) {
+    throw new ForbiddenError('No tienes acceso al inventario de otro usuario');
+  }
+}
+
+/** Para solo mirar: ademas del propio, un tendero puede ver el inventario de sus revendedores. */
+export async function assertCanViewInventory(session: SessionPayload, ownerId: string): Promise<void> {
+  if (session.role === 'ADMIN' || session.userId === ownerId) {
+    return;
+  }
+
+  const reseller = await prisma.user.findFirst({ where: { id: ownerId, supplierId: session.userId }, select: { id: true } });
+
+  if (!reseller) {
     throw new ForbiddenError('No tienes acceso al inventario de otro usuario');
   }
 }

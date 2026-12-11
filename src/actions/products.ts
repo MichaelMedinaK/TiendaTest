@@ -14,7 +14,14 @@ import {
 } from '@/lib/errors';
 import { applyStockChange } from '@/lib/inventory-movements';
 import { effectiveCostPrice, effectiveSalePrice } from '@/lib/inventory-prices';
-import { assertOwnsInventory, resolveActingOwnerId, resolveOwnerFilter } from '@/lib/inventory-scope';
+import {
+  assertCanModifyInventory,
+  assertCanViewInventory,
+  assertOwnsInventory,
+  resolveActingOwnerId,
+  resolveOwnerFilter,
+  resolveViewOwnerFilter,
+} from '@/lib/inventory-scope';
 import { INVENTORY_ROLES } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/session';
@@ -115,14 +122,14 @@ function revalidateInventoryViews(): void {
 
 /**
  * Productos de un inventario. Sin parametro: el propio. El administrador puede pedir el de otro usuario
- * (por su id) o `ALL` para ver todos; los demas roles siempre reciben solo el suyo.
+ * (por su id) o `ALL` para ver todos; un tendero puede pedir el de sus revendedores; los demas reciben solo el suyo.
  */
 export async function getProducts(owner?: string): Promise<ActionResult<InventoryProduct[]>> {
   return executeAction('products.getProducts', async (trace) => {
     const session = await requireRole(...INVENTORY_ROLES);
 
     const items = await prisma.inventoryItem.findMany({
-      where: resolveOwnerFilter(session, owner, false),
+      where: await resolveViewOwnerFilter(session, owner),
       include: ITEM_WITH_PRODUCT,
       orderBy: { product: { name: 'asc' } },
     });
@@ -198,6 +205,24 @@ export async function getInventoryOwners(): Promise<ActionResult<InventoryOwner[
   });
 }
 
+/** Inventarios que el usuario puede mirar: el administrador, todos; un tendero, el propio y el de sus revendedores. */
+export async function getViewableInventoryOwners(): Promise<ActionResult<InventoryOwner[]>> {
+  return executeAction('products.getViewableInventoryOwners', async () => {
+    const session = await requireRole(...INVENTORY_ROLES);
+
+    const where =
+      session.role === 'ADMIN'
+        ? { isActive: true, role: { in: INVENTORY_ROLES } }
+        : { OR: [{ id: session.userId }, { supplierId: session.userId, isActive: true }] };
+
+    return prisma.user.findMany({
+      where,
+      orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, name: true, email: true, role: true },
+    });
+  });
+}
+
 /** Productos del catalogo que todavia no estan en el inventario indicado (el propio si no se indica otro). */
 export async function getAvailableCatalog(owner?: string): Promise<ActionResult<CatalogOption[]>> {
   return executeAction('products.getAvailableCatalog', async () => {
@@ -217,6 +242,7 @@ export async function getAvailableCatalog(owner?: string): Promise<ActionResult<
 export async function addToInventory(input: AddToInventoryInput): Promise<ActionResult<InventoryProduct>> {
   return executeAction('products.addToInventory', async (trace) => {
     const session = await requireRole(...INVENTORY_ROLES);
+    assertCanModifyInventory(session);
 
     const productId = requireText(input.productId, 'producto');
     const quantity = requireNonNegativeInteger(input.quantity, 'cantidad');
@@ -328,7 +354,7 @@ export async function getMovements(inventoryItemId: string): Promise<ActionResul
       throw new InventoryItemNotFoundError(inventoryItemId);
     }
 
-    assertOwnsInventory(session, item.ownerId);
+    await assertCanViewInventory(session, item.ownerId);
 
     const movements = await prisma.inventoryMovement.findMany({
       where: { inventoryItemId },
@@ -361,7 +387,7 @@ export async function getManualMovements(owner?: string): Promise<ActionResult<M
       where: {
         type: { in: ['ENTRY', 'EXIT', 'TRANSFER_OUT', 'TRANSFER_IN'] },
         orderId: null,
-        inventoryItem: resolveOwnerFilter(session, owner, false),
+        inventoryItem: await resolveViewOwnerFilter(session, owner),
       },
       orderBy: { createdAt: 'desc' },
       take: 50,

@@ -68,10 +68,13 @@ function getStockBadge(stock: number): { className: string; hint: string | null 
 export function InventoryTable({
   products,
   toolbarActions,
+  readOnly = false,
 }: {
   products: InventoryProduct[];
   /** Botones extra de la barra superior (p. ej. comparar o editar todo). */
   toolbarActions?: ReactNode;
+  /** Solo mirar: queda unicamente el historial de cada producto. */
+  readOnly?: boolean;
 }) {
   const [searchText, setSearchText] = useState('');
   const [stockFilter, setStockFilter] = useState<StockFilter>('ALL');
@@ -146,7 +149,7 @@ export function InventoryTable({
             </tr>
           </thead>
           {visibleProducts.map((product) => (
-            <ProductRow key={product.inventoryItemId} product={product} />
+            <ProductRow key={product.inventoryItemId} product={product} readOnly={readOnly} />
           ))}
           {visibleProducts.length === 0 && (
             <tbody>
@@ -163,7 +166,7 @@ export function InventoryTable({
   );
 }
 
-function ProductRow({ product }: { product: InventoryProduct }) {
+function ProductRow({ product, readOnly }: { product: InventoryProduct; readOnly: boolean }) {
   const [panel, setPanel] = useState<Panel | null>(null);
 
   const stockBadge = getStockBadge(product.stock);
@@ -204,26 +207,30 @@ function ProductRow({ product }: { product: InventoryProduct }) {
 
         <td className={CELL_CLASS}>
           <div className="flex gap-1">
-            <button
-              type="button"
-              title="Entrada de stock"
-              aria-label={`Entrada de stock de ${product.name}`}
-              aria-expanded={panel === 'ENTRY'}
-              className={actionClass('ENTRY', 'hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400')}
-              onClick={() => togglePanel('ENTRY')}
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              title="Salida de stock"
-              aria-label={`Salida de stock de ${product.name}`}
-              aria-expanded={panel === 'EXIT'}
-              className={actionClass('EXIT', 'hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400')}
-              onClick={() => togglePanel('EXIT')}
-            >
-              <Minus className="h-4 w-4" />
-            </button>
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  title="Entrada de stock"
+                  aria-label={`Entrada de stock de ${product.name}`}
+                  aria-expanded={panel === 'ENTRY'}
+                  className={actionClass('ENTRY', 'hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400')}
+                  onClick={() => togglePanel('ENTRY')}
+                >
+                  <Plus className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  title="Salida de stock"
+                  aria-label={`Salida de stock de ${product.name}`}
+                  aria-expanded={panel === 'EXIT'}
+                  className={actionClass('EXIT', 'hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400')}
+                  onClick={() => togglePanel('EXIT')}
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+              </>
+            )}
             <button
               type="button"
               title="Historial de movimientos"
@@ -234,16 +241,18 @@ function ProductRow({ product }: { product: InventoryProduct }) {
             >
               <History className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              title="Editar precio de venta"
-              aria-label={`Editar precio de venta de ${product.name}`}
-              aria-expanded={panel === 'PRICE'}
-              className={actionClass('PRICE', 'hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white')}
-              onClick={() => togglePanel('PRICE')}
-            >
-              <Pencil className="h-4 w-4" />
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                title="Editar precio de venta"
+                aria-label={`Editar precio de venta de ${product.name}`}
+                aria-expanded={panel === 'PRICE'}
+                className={actionClass('PRICE', 'hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white')}
+                onClick={() => togglePanel('PRICE')}
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </td>
       </tr>

@@ -6,6 +6,8 @@ import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
 import { ForbiddenError, InsufficientStockError, InventoryItemNotFoundError, UserNotFoundError, ValidationError } from '@/lib/errors';
 import { applyStockChange } from '@/lib/inventory-movements';
+import { assertOwnsInventory } from '@/lib/inventory-scope';
+import { INVENTORY_ROLES } from '@/lib/permissions';
 import { prisma } from '@/lib/prisma';
 import { requireRole } from '@/lib/session';
 import {
@@ -36,7 +38,8 @@ export interface InventorySheetResult {
 const isBlank = (value: unknown) => value === null || value === undefined || (typeof value === 'string' && !value.trim());
 
 /**
- * Edicion masiva del inventario de un usuario (estilo planilla): solo el administrador. Todo se guarda en una unica
+ * Edicion masiva del inventario de un usuario (estilo planilla): cada usuario edita el suyo y el administrador el de
+ * cualquiera. Todo se guarda en una unica
  * transaccion; si algo falla no se aplica nada. El stock cambia como entrada o salida con la descripcion indicada, para
  * que el historial siga siendo la unica fuente de cambios de stock.
  */
@@ -46,8 +49,9 @@ export async function updateInventorySheet(
   reason: string,
 ): Promise<ActionResult<InventorySheetResult>> {
   return executeAction('products.updateInventorySheet', async (trace) => {
-    const session = await requireRole('ADMIN');
+    const session = await requireRole(...INVENTORY_ROLES);
     trace.setBusinessId(ownerId);
+    assertOwnsInventory(session, ownerId);
 
     if (!Array.isArray(changes) || changes.length === 0) {
       throw new ValidationError('No hay cambios para guardar');
@@ -66,7 +70,7 @@ export async function updateInventorySheet(
     const hasStockChanges = changes.some((change) => change.stock);
     const movementReason = hasStockChanges ? `Ajuste de inventario: ${requireText(reason, 'descripcion', 450)}` : '';
 
-    const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { role: true } });
+    const owner = await prisma.user.findUnique({ where: { id: ownerId }, select: { role: true, supplierId: true } });
 
     if (!owner) {
       throw new UserNotFoundError(ownerId);
@@ -103,6 +107,11 @@ export async function updateInventorySheet(
           if ('costPrice' in change) {
             if (owner.role !== 'RESELLER') {
               throw new ValidationError('El precio real solo se edita aqui en inventarios de revendedores; el resto se cambia en Catalogo');
+            }
+
+            // El costo de un revendedor lo fija su tendero (o el admin), no el propio revendedor.
+            if (session.role !== 'ADMIN' && owner.supplierId !== session.userId) {
+              throw new ForbiddenError('El costo lo fija tu tendero');
             }
 
             data.costPrice = optionalNonNegativeNumber(change.costPrice, `precio real de ${item.product.name}`);

@@ -27,6 +27,8 @@ interface InventoryActionsProps {
   resellers: ResellerOption[];
   /** Se muestra entre la cabecera y los formularios (p. ej. el selector de dueno). */
   children?: ReactNode;
+  /** Un tendero que mira el inventario de un revendedor: sin botones para modificarlo. */
+  readOnly?: boolean;
 }
 
 /** Cabecera del inventario con sus botones: agregar un producto, entradas y salidas, transferencias y costos de revendedores. */
@@ -39,6 +41,7 @@ export function InventoryActions({
   partners,
   resellers,
   children,
+  readOnly = false,
 }: InventoryActionsProps) {
   const addPanel = useFormPanel(NEW_PRODUCT_ANCHOR);
   const movementPanel = useFormPanel(NEW_MOVEMENT_ANCHOR);
@@ -52,6 +55,7 @@ export function InventoryActions({
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-white">Inventario</h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400">{description}</p>
         </div>
+        {!readOnly && (
         <div className="flex flex-wrap gap-2">
           <FormPanelButton
             isOpen={movementPanel.isOpen}
@@ -85,10 +89,12 @@ export function InventoryActions({
             onToggle={addPanel.toggle}
           />
         </div>
+        )}
       </header>
 
       {children}
 
+      {!readOnly && (
       <div className="space-y-3">
         <div id={NEW_PRODUCT_ANCHOR} className="scroll-mt-36 md:scroll-mt-6">
           {addPanel.isOpen && <AddToInventoryForm ownerId={ownerId} catalog={catalog} onDone={addPanel.close} />}
@@ -106,6 +112,7 @@ export function InventoryActions({
           {pricesPanel.isOpen && <ResellerPricesPanel resellers={resellers} />}
         </div>
       </div>
+      )}
     </>
   );
 }

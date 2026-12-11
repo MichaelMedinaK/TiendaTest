@@ -15,7 +15,7 @@ import { OrderNotFoundError, ValidationError } from '@/lib/errors';
 import { resolveCatalogOwnerId, visibleInCatalog } from '@/lib/catalog-scope';
 import { applyStockChange } from '@/lib/inventory-movements';
 import { effectiveCostPrice, effectiveSalePrice } from '@/lib/inventory-prices';
-import { assertOwnsInventory, resolveActingOwnerId, resolveOwnerFilter } from '@/lib/inventory-scope';
+import { assertCanModifyInventory, assertOwnsInventory, resolveActingOwnerId, resolveOwnerFilter } from '@/lib/inventory-scope';
 import type { SessionPayload } from '@/lib/jwt';
 import { assertCanHandleOrder, canHandleAnyOrder, openDeliveriesFor } from '@/lib/order-access';
 import { ORDER_WITH_ITEMS } from '@/lib/order-include';
@@ -132,6 +132,7 @@ export async function getDeliveries(): Promise<ActionResult<OrderWithItems[]>> {
 export async function createOrder(input: OrderInput): Promise<ActionResult<OrderWithItems>> {
   return executeAction('orders.createOrder', async (trace) => {
     const session = await requireRole(...INVENTORY_ROLES);
+    assertCanModifyInventory(session);
 
     const orderData = parseOrderInput(input, await getShippingRate());
     const sellerId = await resolveActingOwnerId(session, input.sellerId);
@@ -195,6 +196,7 @@ export async function createOrder(input: OrderInput): Promise<ActionResult<Order
 export async function updateOrder(orderId: string, input: OrderInput): Promise<ActionResult<OrderWithItems>> {
   return executeAction('orders.updateOrder', async (trace) => {
     const session = await requireRole(...INVENTORY_ROLES);
+    assertCanModifyInventory(session);
     trace.setBusinessId(orderId);
 
     const orderData = parseOrderInput(input, await getShippingRate());
