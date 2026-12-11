@@ -16,15 +16,33 @@ import { buildSalesClosingPdf } from '@/lib/sales-closing-pdf';
 import { requireRole } from '@/lib/session';
 import { ValidationError } from '@/lib/errors';
 
-/** Productos a contar para el reporte de un usuario: su inventario y el de sus revendedores, con el stock actual. */
-export async function getReportCountProducts(ownerId: string) {
-  return executeAction('reports.getReportCountProducts', async () => {
+/** Inventarios sobre los que se puede sacar el reporte de un vendedor: el suyo y el de sus revendedores activos. */
+export async function getReportInventories(ownerId: string) {
+  return executeAction('reports.getReportInventories', async () => {
     const session = await requireRole(...INVENTORY_ROLES);
     await assertCanViewInventory(session, ownerId);
     const group = await resolveInventoryGroup(ownerId);
 
+    const users = await prisma.user.findMany({
+      where: { id: { in: group } },
+      select: { id: true, name: true, email: true, role: true },
+    });
+
+    return group.flatMap((id) => {
+      const user = users.find((candidate) => candidate.id === id);
+      return user ? [{ id, label: formatUserLabel(user), isReseller: user.role === 'RESELLER' }] : [];
+    });
+  });
+}
+
+/** Productos a contar de un inventario, con el stock actual. */
+export async function getReportCountProducts(ownerId: string) {
+  return executeAction('reports.getReportCountProducts', async () => {
+    const session = await requireRole(...INVENTORY_ROLES);
+    await assertCanViewInventory(session, ownerId);
+
     const items = await prisma.inventoryItem.findMany({
-      where: { ownerId: { in: group } },
+      where: { ownerId },
       select: {
         id: true,
         stock: true,
@@ -93,9 +111,14 @@ export async function generateInventoryCountPdf(ownerId: string, counts: Invento
 }
 
 /** PDF del reporte de ventas por fechas (inventario, efectivo, deliverys, total a entregar, productos y pedidos); con conteo opcional. */
-export async function generateSalesClosingPdf(owner: string | undefined, period: ReportPeriod, counts?: ClosingCountEntry[]) {
+export async function generateSalesClosingPdf(
+  owner: string | undefined,
+  period: ReportPeriod,
+  counts?: ClosingCountEntry[],
+  inventoryOwnerId?: string,
+) {
   return executeAction('reports.generateSalesClosingPdf', async (trace) => {
-    const report = await loadSalesClosing(owner, period, counts);
+    const report = await loadSalesClosing(owner, period, counts, inventoryOwnerId || undefined);
     trace.addStep(`reporte-datos:${report.orders.length}-pedidos`);
 
     const range = [report.period.from, report.period.to].filter(Boolean).join('_a_') || getStoreDayKey();

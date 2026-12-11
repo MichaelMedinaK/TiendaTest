@@ -19,13 +19,8 @@ export interface ClosingCountEntry {
 }
 
 /**
- * Datos del reporte de ventas por fechas: inventario del periodo, cobros y envios, productos que salieron y pedidos.
- * Un tendero solo recibe lo suyo; el administrador elige un vendedor o todos. Con `counts` (lo que conto el usuario de
- * un solo inventario) lo que falta contra el sistema se toma como lo que saco el vendedor, al precio real del catalogo.
- */
-/**
- * Inventarios que cubre el reporte de un usuario: el propio y, si es tendero, el de sus revendedores activos (ella crea
- * las ventas y el revendedor las despacha desde su stock, asi que su cuenta se saca sobre ese inventario).
+ * Inventarios sobre los que un usuario puede sacar el reporte: el propio y, si es tendero, el de sus revendedores activos
+ * (ella crea las ventas y el revendedor las despacha desde su stock, asi que su cuenta se saca sobre ese inventario).
  */
 export async function resolveInventoryGroup(ownerId: string): Promise<string[]> {
   const resellers = await prisma.user.findMany({
@@ -36,10 +31,17 @@ export async function resolveInventoryGroup(ownerId: string): Promise<string[]> 
   return [ownerId, ...resellers.map((reseller) => reseller.id)];
 }
 
+/**
+ * Datos del reporte de ventas por fechas: inventario del periodo, cobros y envios, productos que salieron y pedidos.
+ * Un tendero solo recibe lo suyo; el administrador elige un vendedor o todos. Con `inventoryOwnerId` el reporte es solo
+ * sobre ese inventario (el del vendedor o el de uno de sus revendedores). Con `counts` (lo que conto el usuario de ese
+ * inventario) lo que falta contra el sistema se toma como lo que saco el vendedor, al precio real del catalogo.
+ */
 export async function loadSalesClosing(
   owner: string | undefined,
   requested: ReportPeriod,
   counts: ClosingCountEntry[] = [],
+  inventoryOwnerId?: string,
 ): Promise<SalesClosingInput> {
   const session = await requireRole(...INVENTORY_ROLES);
   const period = {
@@ -53,22 +55,33 @@ export async function loadSalesClosing(
 
   const { ownerId } = await resolveReportOwnerFilter(session, owner);
 
-  if (counts.length > 0 && !ownerId) {
-    throw new ValidationError('Para usar un conteo elige un solo vendedor');
+  if ((counts.length > 0 || inventoryOwnerId) && !ownerId) {
+    throw new ValidationError('Elige un solo vendedor para usar un inventario o un conteo');
   }
 
   const group = ownerId ? await resolveInventoryGroup(ownerId) : null;
-  const ordersWhere = !ownerId
-    ? {}
-    : group && group.length > 1
-      ? { OR: [{ sellerId: ownerId }, { stockOwnerId: { in: group } }] }
-      : ordersOfInventory(ownerId);
 
-  const [allOrders, selectedOwner, items] = await Promise.all([
+  if (inventoryOwnerId && !group?.includes(inventoryOwnerId)) {
+    throw new ValidationError('Ese inventario no es del vendedor elegido ni de sus revendedores');
+  }
+
+  const ordersWhere = inventoryOwnerId
+    ? ordersOfInventory(inventoryOwnerId)
+    : !ownerId
+      ? {}
+      : group && group.length > 1
+        ? { OR: [{ sellerId: ownerId }, { stockOwnerId: { in: group } }] }
+        : ordersOfInventory(ownerId);
+  const inventoryFilter = inventoryOwnerId ? { ownerId: inventoryOwnerId } : group ? { ownerId: { in: group } } : {};
+
+  const [allOrders, selectedOwner, inventoryOwner, items] = await Promise.all([
     prisma.order.findMany({ where: ordersWhere, include: ORDER_WITH_ITEMS, orderBy: { createdAt: 'asc' } }),
     ownerId ? prisma.user.findUnique({ where: { id: ownerId }, select: { name: true, email: true } }) : null,
+    inventoryOwnerId && inventoryOwnerId !== ownerId
+      ? prisma.user.findUnique({ where: { id: inventoryOwnerId }, select: { name: true, email: true } })
+      : null,
     prisma.inventoryItem.findMany({
-      where: group ? { ownerId: { in: group } } : {},
+      where: inventoryFilter,
       select: {
         id: true,
         stock: true,
@@ -116,13 +129,15 @@ export async function loadSalesClosing(
   const orders = filterOrdersByPeriod(allOrders, period);
 
   return {
-    scopeLabel: selectedOwner ? formatUserLabel(selectedOwner) : 'Todos los vendedores',
+    scopeLabel: selectedOwner
+      ? `${formatUserLabel(selectedOwner)}${inventoryOwner ? ` - Inventario: ${formatUserLabel(inventoryOwner)}` : ''}`
+      : 'Todos los vendedores',
     period,
     orders,
     summary: buildReportSummary(orders, []),
     settlement: buildSettlement(allOrders, period),
     stockRows,
     hasCount: countedById.size > 0,
-    showSellers: !ownerId || (group?.length ?? 1) > 1,
+    showSellers: !ownerId || (!inventoryOwnerId && (group?.length ?? 1) > 1),
   };
 }

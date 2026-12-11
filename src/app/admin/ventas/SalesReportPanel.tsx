@@ -1,12 +1,11 @@
 'use client';
 
 import { Download, X } from 'lucide-react';
-import { type FormEvent, useState, useTransition } from 'react';
+import { type FormEvent, useEffect, useState, useTransition } from 'react';
 
-import { generateSalesClosingPdf } from '@/actions/reports';
-import { type ClosingCountEntry } from '@/lib/load-sales-closing';
 import { type InventoryOwner } from '@/actions/products';
-import { getReportCountProducts } from '@/actions/reports';
+import { generateSalesClosingPdf, getReportCountProducts, getReportInventories } from '@/actions/reports';
+import { type ClosingCountEntry } from '@/lib/load-sales-closing';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CARD_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
 import { downloadPdf } from '@/lib/download-pdf';
@@ -23,6 +22,12 @@ interface SalesReportPanelProps {
 }
 
 const day = (offset: number) => getStoreDayKey(offset);
+
+interface ReportInventory {
+  id: string;
+  label: string;
+  isReseller: boolean;
+}
 
 interface CountProduct {
   inventoryItemId: string;
@@ -52,14 +57,40 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
   const [isLoadingProducts, startLoadingProducts] = useTransition();
   const [countProducts, setCountProducts] = useState<CountProduct[] | null>(null);
   const [counts, setCounts] = useState<Record<string, string>>({});
+  const [inventories, setInventories] = useState<ReportInventory[]>([]);
+  const [inventoryId, setInventoryId] = useState('');
 
-  // Con un solo inventario posible (un tendero) o un vendedor elegido se puede contar; con "Todos" no.
-  const countOwnerId = sellerId || (sellers.length === 1 ? sellers[0].id : '');
+  // Con un solo vendedor posible (un tendero) o uno elegido el reporte es de un inventario; con "Todos" no.
+  const reportSellerId = sellerId || (sellers.length === 1 ? sellers[0].id : '');
+  // Inventario sobre el que se saca la cuenta: el del vendedor o el de uno de sus revendedores.
+  const countOwnerId = inventoryId || reportSellerId;
 
   const resetCount = () => {
     setCountProducts(null);
     setCounts({});
   };
+
+  useEffect(() => {
+    let isCurrent = true;
+    setInventories([]);
+    setInventoryId('');
+
+    if (reportSellerId) {
+      getReportInventories(reportSellerId).then((result) => {
+        if (!isCurrent || !result.success) {
+          return;
+        }
+
+        setInventories(result.data);
+        // Si tiene revendedores, la cuenta se saca sobre el primero (el suyo propio queda como otra opcion).
+        setInventoryId((result.data.find((inventory) => inventory.isReseller) ?? result.data[0])?.id ?? '');
+      });
+    }
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [reportSellerId]);
 
   const handleLoadProducts = () => {
     startLoadingProducts(async () => {
@@ -97,7 +128,13 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
     }
 
     startTransition(async () => {
-      const result = await generateSalesClosingPdf(sellerId || undefined, { from, to }, entries);
+      const result = await generateSalesClosingPdf(
+        sellerId || undefined,
+        { from, to },
+        entries,
+        // Solo se manda el inventario cuando el vendedor tiene mas de uno que elegir.
+        inventories.length > 1 ? inventoryId : undefined,
+      );
 
       if (!result.success) {
         toast.error(result.error);
@@ -186,6 +223,26 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
                 {sellers.map((seller) => (
                   <option key={seller.id} value={seller.id}>
                     {formatUserLabel(seller)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {inventories.length > 1 && (
+            <label>
+              <span className={LABEL_CLASS}>Inventario</span>
+              <select
+                className={INPUT_CLASS}
+                value={inventoryId}
+                onChange={(event) => {
+                  setInventoryId(event.target.value);
+                  resetCount();
+                }}
+              >
+                {inventories.map((inventory) => (
+                  <option key={inventory.id} value={inventory.id}>
+                    {inventory.label}
+                    {inventory.isReseller ? ' (revendedor)' : ' (propio)'}
                   </option>
                 ))}
               </select>
