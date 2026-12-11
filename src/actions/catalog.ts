@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
+import { catalogOwnerIdOf } from '@/lib/catalog-scope';
 import { OPEN_DELIVERY_STATUSES } from '@/lib/constants';
 import {
   ProductInInventoryError,
@@ -35,6 +36,8 @@ export interface CatalogProduct {
   /** Tenderos a los que se asigno el producto; vacio si es general (lo ven todos los vendedores). */
   ownerIds: string[];
   ownerLabels: string[];
+  /** Vendedores y revendedores para los que el administrador desactivo el producto. */
+  disabledUserIds: string[];
   /** Solo al editar: ventas pendientes que se recalcularon por el cambio del precio de venta. */
   updatedOrdersCount?: number;
 }
@@ -55,6 +58,7 @@ const CATALOG_SELECT = {
   costPrice: true,
   price: true,
   owners: { select: { user: { select: { id: true, name: true, email: true } } } },
+  disabledFor: { select: { userId: true } },
   _count: { select: { inventoryItems: true, orderItems: true } },
 } satisfies Prisma.ProductSelect;
 
@@ -69,6 +73,7 @@ function toCatalogProduct(product: Prisma.ProductGetPayload<{ select: typeof CAT
     salesCount: product._count.orderItems,
     ownerIds: product.owners.map((owner) => owner.user.id),
     ownerLabels: product.owners.map((owner) => formatUserLabel(owner.user)),
+    disabledUserIds: product.disabledFor.map((exclusion) => exclusion.userId),
   };
 }
 
@@ -139,6 +144,74 @@ export async function getCatalog(): Promise<ActionResult<CatalogProduct[]>> {
     trace.addStep(`catalogo-listado:${products.length}`);
 
     return products.map(toCatalogProduct);
+  });
+}
+
+/** Vendedor o revendedor al que se le puede activar o desactivar productos; `catalogOwnerId` es el tendero cuyo catalogo usa. */
+export interface CatalogSeller {
+  id: string;
+  label: string;
+  role: Role;
+  catalogOwnerId: string;
+}
+
+/** Tenderos y revendedores activos (solo ADMIN), para elegir a quien se le activa o desactiva cada producto. */
+export async function getCatalogSellers(): Promise<ActionResult<CatalogSeller[]>> {
+  return executeAction('catalog.getSellers', async () => {
+    await requireRole('ADMIN');
+
+    const users = await prisma.user.findMany({
+      where: { isActive: true, role: { in: [Role.STAFF, Role.RESELLER] } },
+      orderBy: [{ role: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, name: true, email: true, role: true, supplierId: true },
+    });
+
+    return users.map((user) => ({
+      id: user.id,
+      label: formatUserLabel(user),
+      role: user.role,
+      catalogOwnerId: catalogOwnerIdOf(user),
+    }));
+  });
+}
+
+/**
+ * Activa o desactiva un producto para un vendedor o revendedor (solo ADMIN). Desactivado, no lo puede vender, agregar
+ * ni recibir por transferencia; su stock y las ventas ya hechas no cambian.
+ */
+export async function setProductAvailability(
+  productId: string,
+  userId: string,
+  enabled: boolean,
+): Promise<ActionResult<{ disabledUserIds: string[] }>> {
+  return executeAction('catalog.setProductAvailability', async (trace) => {
+    await requireRole('ADMIN');
+    trace.setBusinessId(productId);
+
+    const [product, user] = await Promise.all([
+      prisma.product.findUnique({ where: { id: productId }, select: { id: true } }),
+      prisma.user.findUnique({ where: { id: userId }, select: { role: true } }),
+    ]);
+
+    if (!product) {
+      throw new ProductNotFoundError(productId);
+    }
+
+    if (!user || (user.role !== Role.STAFF && user.role !== Role.RESELLER)) {
+      throw new ValidationError('Solo se puede activar o desactivar productos para tenderos y revendedores');
+    }
+
+    if (enabled) {
+      await prisma.productExclusion.deleteMany({ where: { productId, userId } });
+    } else {
+      await prisma.productExclusion.createMany({ data: [{ productId, userId }], skipDuplicates: true });
+    }
+    trace.addStep(`disponibilidad:${enabled ? 'activado' : 'desactivado'}`);
+
+    const exclusions = await prisma.productExclusion.findMany({ where: { productId }, select: { userId: true } });
+
+    revalidateCatalogViews();
+    return { disabledUserIds: exclusions.map((exclusion) => exclusion.userId) };
   });
 }
 

@@ -1,10 +1,16 @@
 'use client';
 
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Power, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState, useTransition } from 'react';
 
-import { type CatalogProduct, deleteCatalogProduct, updateCatalogProduct } from '@/actions/catalog';
+import {
+  type CatalogProduct,
+  type CatalogSeller,
+  deleteCatalogProduct,
+  setProductAvailability,
+  updateCatalogProduct,
+} from '@/actions/catalog';
 import type { InventoryOwner } from '@/actions/products';
 import { FeedbackMessage } from '@/components/ui/FeedbackMessage';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
@@ -34,7 +40,15 @@ const COLUMN_COUNT = 6;
 const ALL = 'ALL';
 const GENERAL = 'GENERAL';
 
-export function CatalogTable({ products, shopkeepers }: { products: CatalogProduct[]; shopkeepers: InventoryOwner[] }) {
+export function CatalogTable({
+  products,
+  shopkeepers,
+  sellers,
+}: {
+  products: CatalogProduct[];
+  shopkeepers: InventoryOwner[];
+  sellers: CatalogSeller[];
+}) {
   const [ownerFilter, setOwnerFilter] = useState(ALL);
 
   if (products.length === 0) {
@@ -78,7 +92,7 @@ export function CatalogTable({ products, shopkeepers }: { products: CatalogProdu
             </tr>
           </thead>
           {visibleProducts.map((product) => (
-            <CatalogRow key={product.id} product={product} shopkeepers={shopkeepers} />
+            <CatalogRow key={product.id} product={product} shopkeepers={shopkeepers} sellers={sellers} />
           ))}
         </table>
       </div>
@@ -86,11 +100,41 @@ export function CatalogTable({ products, shopkeepers }: { products: CatalogProdu
   );
 }
 
-function CatalogRow({ product, shopkeepers }: { product: CatalogProduct; shopkeepers: InventoryOwner[] }) {
+function CatalogRow({
+  product,
+  shopkeepers,
+  sellers,
+}: {
+  product: CatalogProduct;
+  shopkeepers: InventoryOwner[];
+  sellers: CatalogSeller[];
+}) {
   const router = useRouter();
   const feedback = useFeedback();
   const [isEditing, setIsEditing] = useState(false);
+  const [isManagingAvailability, setIsManagingAvailability] = useState(false);
+  const [disabledUserIds, setDisabledUserIds] = useState(product.disabledUserIds);
   const [isPending, startTransition] = useTransition();
+
+  // Solo cuentan los vendedores que ven el producto: los generales o los de su tendero.
+  const audience = sellers.filter(
+    (seller) => product.ownerIds.length === 0 || product.ownerIds.includes(seller.catalogOwnerId),
+  );
+
+  const handleToggleAvailability = (seller: CatalogSeller, enabled: boolean) => {
+    startTransition(async () => {
+      const result = await setProductAvailability(product.id, seller.id, enabled);
+
+      if (!result.success) {
+        feedback.error(result.error);
+        return;
+      }
+
+      setDisabledUserIds(result.data.disabledUserIds);
+      feedback.success(`"${product.name}" ${enabled ? 'activado' : 'desactivado'} para ${seller.label}`);
+      router.refresh();
+    });
+  };
 
   const handleDelete = async () => {
     const confirmed = await feedback.confirm({
@@ -124,9 +168,21 @@ function CatalogRow({ product, shopkeepers }: { product: CatalogProduct; shopkee
         <td data-label="Precio de venta" className={STACKED_CELL_CLASS}>{formatCurrency(product.price)}</td>
         <td data-label="Uso" className={STACKED_CELL_CLASS}>
           {product.inventoriesCount} inventario(s) - {product.salesCount} venta(s)
+          {disabledUserIds.length > 0 && (
+            <span className="mt-1 block text-xs text-amber-700">Desactivado para {disabledUserIds.length} usuario(s)</span>
+          )}
         </td>
         <td data-label="Acciones" className={STACKED_CELL_CLASS}>
           <div className="flex gap-2">
+            <button
+              type="button"
+              className={SECONDARY_BUTTON_CLASS}
+              aria-label={`Disponibilidad de ${product.name}`}
+              onClick={() => setIsManagingAvailability((managing) => !managing)}
+            >
+              <Power className="h-4 w-4" />
+              Disponibilidad
+            </button>
             <button
               type="button"
               className={SECONDARY_BUTTON_CLASS}
@@ -149,6 +205,34 @@ function CatalogRow({ product, shopkeepers }: { product: CatalogProduct; shopkee
           </div>
         </td>
       </tr>
+
+      {isManagingAvailability && (
+        <tr className={STACKED_EDIT_ROW_CLASS}>
+          <td colSpan={COLUMN_COUNT} className={STACKED_EDIT_CELL_CLASS}>
+            <p className="mb-2 text-xs text-slate-500">
+              Marcado = el vendedor puede vender el producto. Al desmarcarlo deja de poder venderlo, agregarlo a su
+              inventario o recibirlo por transferencia (su stock y sus ventas no cambian).
+            </p>
+            {audience.length === 0 ? (
+              <p className="text-sm text-slate-500">Ningun tendero o revendedor ve este producto.</p>
+            ) : (
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {audience.map((seller) => (
+                  <label key={seller.id} className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={!disabledUserIds.includes(seller.id)}
+                      disabled={isPending}
+                      onChange={(event) => handleToggleAvailability(seller, event.target.checked)}
+                    />
+                    {seller.label} ({seller.role === 'RESELLER' ? 'revendedor' : 'tendero'})
+                  </label>
+                ))}
+              </div>
+            )}
+          </td>
+        </tr>
+      )}
 
       {isEditing && (
         <tr className={STACKED_EDIT_ROW_CLASS}>

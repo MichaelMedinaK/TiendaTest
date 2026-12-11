@@ -5,12 +5,20 @@ import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
-import { catalogOwnerIdOf, isVisibleInCatalog, resolveCatalogOwnerId, visibleInCatalog } from '@/lib/catalog-scope';
+import {
+  catalogOwnerIdOf,
+  enabledForUser,
+  findDisabledProductIds,
+  isVisibleInCatalog,
+  resolveCatalogOwnerId,
+  visibleInCatalog,
+} from '@/lib/catalog-scope';
 import {
   InsufficientStockError,
   InventoryItemNotFoundError,
   ProductAlreadyInInventoryError,
   ProductNotFoundError,
+  ValidationError,
 } from '@/lib/errors';
 import { applyStockChange } from '@/lib/inventory-movements';
 import { effectiveCostPrice, effectiveSalePrice } from '@/lib/inventory-prices';
@@ -148,16 +156,24 @@ export async function getSellableProducts(owner?: string): Promise<ActionResult<
     const session = await requireRole(...INVENTORY_ROLES);
     const ownerFilter = resolveOwnerFilter(session, owner, false);
 
-    const [items, catalog, owners] = await Promise.all([
+    const [items, catalog, owners, exclusions] = await Promise.all([
       prisma.inventoryItem.findMany({ where: ownerFilter, include: ITEM_WITH_PRODUCT }),
       prisma.product.findMany({ where: { isActive: true }, include: { owners: { select: { userId: true } } } }),
       prisma.user.findMany({
         where: { isActive: true, role: { in: INVENTORY_ROLES }, ...(ownerFilter.ownerId ? { id: ownerFilter.ownerId } : {}) },
         select: { id: true, role: true, supplierId: true },
       }),
+      prisma.productExclusion.findMany({
+        where: ownerFilter.ownerId ? { userId: ownerFilter.ownerId } : {},
+        select: { userId: true, productId: true },
+      }),
     ]);
 
-    const products = items.map(toInventoryProduct);
+    // Lo que el administrador desactivo para un vendedor no se le ofrece para vender, este o no en su inventario.
+    const disabled = new Set(exclusions.map((exclusion) => `${exclusion.userId}:${exclusion.productId}`));
+    const products = items
+      .filter((item) => !disabled.has(`${item.ownerId}:${item.productId}`))
+      .map(toInventoryProduct);
     const owned = new Set(items.map((item) => `${item.ownerId}:${item.productId}`));
 
     for (const owner of owners) {
@@ -165,7 +181,7 @@ export async function getSellableProducts(owner?: string): Promise<ActionResult<
       const catalogOwnerId = catalogOwnerIdOf(owner);
 
       for (const product of catalog) {
-        if (!isVisibleInCatalog(product, catalogOwnerId)) {
+        if (!isVisibleInCatalog(product, catalogOwnerId) || disabled.has(`${owner.id}:${product.id}`)) {
           continue;
         }
 
@@ -240,7 +256,7 @@ export async function getAvailableCatalog(owner?: string): Promise<ActionResult<
     const catalogOwnerId = await resolveCatalogOwnerId(prisma, ownerId);
 
     return prisma.product.findMany({
-      where: { isActive: true, inventoryItems: { none: { ownerId } }, ...visibleInCatalog(catalogOwnerId) },
+      where: { isActive: true, inventoryItems: { none: { ownerId } }, ...visibleInCatalog(catalogOwnerId), ...enabledForUser(ownerId) },
       orderBy: { name: 'asc' },
       select: { id: true, name: true, sku: true },
     });
@@ -268,6 +284,10 @@ export async function addToInventory(input: AddToInventoryInput): Promise<Action
 
       if (!product || !product.isActive || !isVisibleInCatalog(product, catalogOwnerId)) {
         throw new ProductNotFoundError(productId);
+      }
+
+      if ((await findDisabledProductIds(transaction, ownerId, [productId])).size > 0) {
+        throw new ValidationError(`"${product.name}" esta desactivado para este vendedor`);
       }
 
       const item = await transaction.inventoryItem

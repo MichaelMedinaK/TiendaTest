@@ -7,7 +7,7 @@ import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
-import { catalogOwnerIdOf, visibleInCatalog } from '@/lib/catalog-scope';
+import { catalogOwnerIdOf, enabledForUser, visibleInCatalog } from '@/lib/catalog-scope';
 import { ForbiddenError, InsufficientStockError, InventoryItemNotFoundError, UserNotFoundError, ValidationError } from '@/lib/errors';
 import { formatUserLabel } from '@/lib/format';
 import { applyStockChange } from '@/lib/inventory-movements';
@@ -92,7 +92,10 @@ export async function transferAllStock(input: { toUserId: string; note?: string 
 
       const [products, visibleProducts] = await Promise.all([
         transaction.product.findMany({ where: { id: { in: locked.map((item) => item.productId) } }, select: { id: true, name: true } }),
-        transaction.product.findMany({ where: visibleInCatalog(catalogOwnerIdOf(recipient)), select: { id: true } }),
+        transaction.product.findMany({
+          where: { ...visibleInCatalog(catalogOwnerIdOf(recipient)), ...enabledForUser(recipient.id) },
+          select: { id: true },
+        }),
       ]);
 
       const names = new Map(products.map((product) => [product.id, product.name]));
@@ -267,7 +270,7 @@ export async function transferStock(input: TransferInput): Promise<ActionResult<
 
     const result = await prisma.$transaction(async (transaction) => {
       const catalogProduct = await transaction.product.findFirst({
-        where: { id: productId, ...visibleInCatalog(catalogOwnerIdOf(recipient)) },
+        where: { id: productId, ...visibleInCatalog(catalogOwnerIdOf(recipient)), ...enabledForUser(recipient.id) },
         select: { id: true },
       });
 

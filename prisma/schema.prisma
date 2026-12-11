@@ -79,6 +79,8 @@ model User {
   settingsUpdated    Setting[]           @relation("SettingUpdatedBy")
   // Productos del catalogo asignados a este tendero (solo el y sus revendedores los ven).
   catalogProducts    ProductOwner[]
+  // Productos que el ADMIN desactivo para este vendedor o revendedor.
+  disabledProducts   ProductExclusion[]
 
   @@index([supplierId])
   @@map("users")
@@ -97,10 +99,24 @@ model Product {
   isActive       Boolean         @default(true)
   createdAt      DateTime        @default(now())
   owners         ProductOwner[]
+  disabledFor    ProductExclusion[]
   inventoryItems InventoryItem[]
   orderItems     OrderItem[]
 
   @@map("products")
+}
+
+// Producto desactivado por el ADMIN para un vendedor o revendedor: deja de poder venderlo, agregarlo a su inventario
+// o recibirlo en transferencias. Su stock y su historial no se tocan.
+model ProductExclusion {
+  productId String
+  userId    String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([productId, userId])
+  @@index([userId])
+  @@map("product_exclusions")
 }
 
 // Tendero al que se asigno un producto del catalogo (un producto puede asignarse a varios tenderos).
