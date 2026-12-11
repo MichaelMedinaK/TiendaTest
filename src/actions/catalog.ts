@@ -32,9 +32,9 @@ export interface CatalogProduct {
   price: number;
   inventoriesCount: number;
   salesCount: number;
-  /** Tendero dueno del producto; null si es general (lo ven todos los vendedores). */
-  ownerId: string | null;
-  ownerLabel: string | null;
+  /** Tenderos a los que se asigno el producto; vacio si es general (lo ven todos los vendedores). */
+  ownerIds: string[];
+  ownerLabels: string[];
   /** Solo al editar: ventas pendientes que se recalcularon por el cambio del precio de venta. */
   updatedOrdersCount?: number;
 }
@@ -44,8 +44,8 @@ export interface CatalogProductInput {
   sku?: string;
   costPrice: number;
   price: number;
-  /** Tendero al que pertenece el producto; vacio lo deja general. */
-  ownerId?: string | null;
+  /** Tenderos a los que se asigna el producto; vacio lo deja general. */
+  ownerIds?: string[] | null;
 }
 
 const CATALOG_SELECT = {
@@ -54,8 +54,7 @@ const CATALOG_SELECT = {
   sku: true,
   costPrice: true,
   price: true,
-  ownerId: true,
-  owner: { select: { name: true, email: true } },
+  owners: { select: { user: { select: { id: true, name: true, email: true } } } },
   _count: { select: { inventoryItems: true, orderItems: true } },
 } satisfies Prisma.ProductSelect;
 
@@ -68,42 +67,51 @@ function toCatalogProduct(product: Prisma.ProductGetPayload<{ select: typeof CAT
     price: product.price,
     inventoriesCount: product._count.inventoryItems,
     salesCount: product._count.orderItems,
-    ownerId: product.ownerId,
-    ownerLabel: product.owner ? formatUserLabel(product.owner) : null,
+    ownerIds: product.owners.map((owner) => owner.user.id),
+    ownerLabels: product.owners.map((owner) => formatUserLabel(owner.user)),
   };
 }
 
-/** Dueno del producto: vacio es general; si no, debe ser un tendero activo (sus revendedores usan su catalogo). */
-async function resolveProductOwnerId(ownerId: string | null | undefined): Promise<string | null> {
-  const requestedId = optionalText(ownerId, 100);
+/** Tenderos del producto: vacio es general; si no, todos deben ser tenderos activos (sus revendedores usan su catalogo). */
+async function resolveProductOwnerIds(ownerIds: string[] | null | undefined): Promise<string[]> {
+  const requestedIds = [...new Set((ownerIds ?? []).map((id) => optionalText(id, 100)).filter((id): id is string => !!id))];
 
-  if (!requestedId) {
-    return null;
+  if (requestedIds.length === 0) {
+    return [];
   }
 
-  const owner = await prisma.user.findUnique({ where: { id: requestedId }, select: { role: true, isActive: true } });
+  const owners = await prisma.user.findMany({
+    where: { id: { in: requestedIds }, isActive: true, role: Role.STAFF },
+    select: { id: true },
+  });
 
-  if (!owner || !owner.isActive || owner.role !== Role.STAFF) {
-    throw new ValidationError('El catalogo solo se puede asignar a un tendero activo');
+  if (owners.length !== requestedIds.length) {
+    throw new ValidationError('El catalogo solo se puede asignar a tenderos activos');
   }
 
-  return requestedId;
+  return requestedIds;
 }
 
-/** Un producto solo cambia de tendero si nadie fuera de ese tendero y sus revendedores lo tiene en su inventario. */
-async function assertCanAssignTo(transaction: Prisma.TransactionClient, productId: string, productName: string, ownerId: string) {
+/**
+ * Al cambiar los tenderos de un producto, nadie fuera de ellos y de sus revendedores puede tenerlo en su inventario.
+ * El administrador no cuenta: no tiene catalogo propio, solo gestiona, y su stock se transfiere a un tendero.
+ */
+async function assertCanAssignTo(transaction: Prisma.TransactionClient, productId: string, productName: string, ownerIds: string[]) {
   const holders = await transaction.inventoryItem.findMany({
     where: {
       productId,
-      ownerId: { not: ownerId },
-      owner: { OR: [{ supplierId: null }, { supplierId: { not: ownerId } }] },
+      ownerId: { notIn: ownerIds },
+      owner: {
+        role: { not: Role.ADMIN },
+        OR: [{ supplierId: null }, { supplierId: { notIn: ownerIds } }],
+      },
     },
     select: { owner: { select: { name: true, email: true } } },
   });
 
   if (holders.length > 0) {
     const names = holders.map((holder) => formatUserLabel(holder.owner)).join(', ');
-    throw new ValidationError(`No se puede asignar "${productName}" a ese tendero porque otros lo tienen en su inventario: ${names}`);
+    throw new ValidationError(`No se puede asignar "${productName}" a esos tenderos porque otros lo tienen en su inventario: ${names}`);
   }
 }
 
@@ -142,10 +150,13 @@ export async function createCatalogProduct(input: CatalogProductInput): Promise<
     const sku = optionalText(input.sku, 50);
     const price = requirePositiveNumber(input.price, 'precio de venta');
     const costPrice = optionalNonNegativeNumber(input.costPrice, 'precio real') ?? 0;
-    const ownerId = await resolveProductOwnerId(input.ownerId);
+    const ownerIds = await resolveProductOwnerIds(input.ownerIds);
 
     const product = await prisma.product
-      .create({ data: { name, sku, price, costPrice, ownerId }, select: CATALOG_SELECT })
+      .create({
+        data: { name, sku, price, costPrice, owners: { create: ownerIds.map((userId) => ({ userId })) } },
+        select: CATALOG_SELECT,
+      })
       .catch((error) => rethrowDuplicatedSku(error, sku));
     trace.setBusinessId(product.id);
 
@@ -179,24 +190,37 @@ export async function updateCatalogProduct(
     const sku = optionalText(input.sku, 50);
     const price = requirePositiveNumber(input.price, 'precio de venta');
     const costPrice = optionalNonNegativeNumber(input.costPrice, 'precio real') ?? 0;
-    const ownerId = await resolveProductOwnerId(input.ownerId);
+    const ownerIds = await resolveProductOwnerIds(input.ownerIds);
 
     const result = await prisma.$transaction(async (transaction) => {
       const existing = await transaction.product.findUnique({
         where: { id: productId },
-        select: { price: true, ownerId: true },
+        select: { price: true, owners: { select: { userId: true } } },
       });
 
       if (!existing) {
         throw new ProductNotFoundError(productId);
       }
 
-      if (ownerId && ownerId !== existing.ownerId) {
-        await assertCanAssignTo(transaction, productId, name, ownerId);
+      const previousOwnerIds = new Set(existing.owners.map((owner) => owner.userId));
+      const ownersChanged = ownerIds.length !== previousOwnerIds.size || ownerIds.some((id) => !previousOwnerIds.has(id));
+
+      if (ownersChanged && ownerIds.length > 0) {
+        await assertCanAssignTo(transaction, productId, name, ownerIds);
       }
 
       const product = await transaction.product
-        .update({ where: { id: productId }, data: { name, sku, price, costPrice, ownerId }, select: CATALOG_SELECT })
+        .update({
+          where: { id: productId },
+          data: {
+            name,
+            sku,
+            price,
+            costPrice,
+            ...(ownersChanged ? { owners: { deleteMany: {}, create: ownerIds.map((userId) => ({ userId })) } } : {}),
+          },
+          select: CATALOG_SELECT,
+        })
         .catch((error) => rethrowDuplicatedSku(error, sku));
       const updatedOrdersCount =
         existing.price === price ? 0 : await repriceOpenOrders(transaction, productId, existing.price, price);

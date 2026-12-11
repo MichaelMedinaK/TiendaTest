@@ -11,9 +11,14 @@ export function catalogOwnerIdOf(user: { id: string; role: Role; supplierId: str
   return user.role === 'RESELLER' && user.supplierId ? user.supplierId : user.id;
 }
 
-/** Productos que ve un catalogo: los generales (sin dueno) y los asignados a ese tendero. */
+/** Productos que ve un catalogo: los generales (sin tenderos asignados) y los asignados a ese tendero. */
 export function visibleInCatalog(catalogOwnerId: string): Prisma.ProductWhereInput {
-  return { OR: [{ ownerId: null }, { ownerId: catalogOwnerId }] };
+  return { OR: [{ owners: { none: {} } }, { owners: { some: { userId: catalogOwnerId } } }] };
+}
+
+/** Version en memoria de `visibleInCatalog` para un producto ya cargado con sus tenderos. */
+export function isVisibleInCatalog(product: { owners: { userId: string }[] }, catalogOwnerId: string): boolean {
+  return product.owners.length === 0 || product.owners.some((owner) => owner.userId === catalogOwnerId);
 }
 
 export async function resolveCatalogOwnerId(client: DbClient, userId: string): Promise<string> {

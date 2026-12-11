@@ -11,7 +11,8 @@ import { FeedbackMessage } from '@/components/ui/FeedbackMessage';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CARD_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS } from '@/components/ui/styles';
 import { NEW_PRODUCT_ANCHOR } from '@/lib/constants';
-import { formatUserLabel } from '@/lib/format';
+
+import { OwnerCheckboxes } from './OwnerCheckboxes';
 
 export function NewCatalogProductForm({ shopkeepers }: { shopkeepers: InventoryOwner[] }) {
   return (
@@ -38,7 +39,7 @@ function CatalogForm({ shopkeepers, onDone }: { shopkeepers: InventoryOwner[]; o
         sku: String(formData.get('sku') ?? ''),
         costPrice: Number(formData.get('costPrice')),
         price: Number(formData.get('price')),
-        ownerId: String(formData.get('ownerId') ?? ''),
+        ownerIds: formData.getAll('ownerIds').map(String),
       });
 
       if (!result.success) {
@@ -65,20 +66,8 @@ function CatalogForm({ shopkeepers, onDone }: { shopkeepers: InventoryOwner[]; o
         </div>
 
         <div className="sm:col-span-3">
-          <label className={LABEL_CLASS} htmlFor="ownerId">
-            Catalogo de
-          </label>
-          <select id="ownerId" name="ownerId" className={INPUT_CLASS} defaultValue="">
-            <option value="">Todos los vendedores (general)</option>
-            {shopkeepers.map((shopkeeper) => (
-              <option key={shopkeeper.id} value={shopkeeper.id}>
-                {formatUserLabel(shopkeeper)}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 text-xs text-slate-500">
-            Si lo asignas a un tendero, solo ese tendero y sus revendedores lo ven y lo pueden vender.
-          </p>
+          <label className={LABEL_CLASS}>Catalogo de</label>
+          <OwnerCheckboxes shopkeepers={shopkeepers} />
         </div>
 
         <div>

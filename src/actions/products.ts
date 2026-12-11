@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 
 import { executeAction } from '@/lib/action-runner';
 import { ActionResult } from '@/lib/action-result';
-import { catalogOwnerIdOf, resolveCatalogOwnerId, visibleInCatalog } from '@/lib/catalog-scope';
+import { catalogOwnerIdOf, isVisibleInCatalog, resolveCatalogOwnerId, visibleInCatalog } from '@/lib/catalog-scope';
 import {
   InsufficientStockError,
   InventoryItemNotFoundError,
@@ -143,7 +143,7 @@ export async function getSellableProducts(owner?: string): Promise<ActionResult<
 
     const [items, catalog, owners] = await Promise.all([
       prisma.inventoryItem.findMany({ where: ownerFilter, include: ITEM_WITH_PRODUCT }),
-      prisma.product.findMany({ where: { isActive: true } }),
+      prisma.product.findMany({ where: { isActive: true }, include: { owners: { select: { userId: true } } } }),
       prisma.user.findMany({
         where: { isActive: true, role: { in: INVENTORY_ROLES }, ...(ownerFilter.ownerId ? { id: ownerFilter.ownerId } : {}) },
         select: { id: true, role: true, supplierId: true },
@@ -154,11 +154,11 @@ export async function getSellableProducts(owner?: string): Promise<ActionResult<
     const owned = new Set(items.map((item) => `${item.ownerId}:${item.productId}`));
 
     for (const owner of owners) {
-      // Cada usuario solo ve del catalogo los productos generales y los de su tendero.
+      // Cada usuario solo ve del catalogo los productos generales y los asignados a su tendero.
       const catalogOwnerId = catalogOwnerIdOf(owner);
 
       for (const product of catalog) {
-        if (product.ownerId !== null && product.ownerId !== catalogOwnerId) {
+        if (!isVisibleInCatalog(product, catalogOwnerId)) {
           continue;
         }
 
@@ -225,10 +225,13 @@ export async function addToInventory(input: AddToInventoryInput): Promise<Action
     trace.setBusinessId(productId);
 
     const createdItem = await prisma.$transaction(async (transaction) => {
-      const product = await transaction.product.findUnique({ where: { id: productId } });
+      const product = await transaction.product.findUnique({
+        where: { id: productId },
+        include: { owners: { select: { userId: true } } },
+      });
       const catalogOwnerId = await resolveCatalogOwnerId(transaction, ownerId);
 
-      if (!product || !product.isActive || (product.ownerId !== null && product.ownerId !== catalogOwnerId)) {
+      if (!product || !product.isActive || !isVisibleInCatalog(product, catalogOwnerId)) {
         throw new ProductNotFoundError(productId);
       }
 

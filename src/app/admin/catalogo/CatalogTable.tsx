@@ -28,6 +28,8 @@ import {
 } from '@/components/ui/styles';
 import { formatCurrency, formatProductLabel, formatUserLabel } from '@/lib/format';
 
+import { OwnerCheckboxes } from './OwnerCheckboxes';
+
 const COLUMN_COUNT = 6;
 const ALL = 'ALL';
 const GENERAL = 'GENERAL';
@@ -41,7 +43,8 @@ export function CatalogTable({ products, shopkeepers }: { products: CatalogProdu
 
   const visibleProducts = products.filter(
     (product) =>
-      ownerFilter === ALL || (ownerFilter === GENERAL ? product.ownerId === null : product.ownerId === ownerFilter),
+      ownerFilter === ALL ||
+      (ownerFilter === GENERAL ? product.ownerIds.length === 0 : product.ownerIds.includes(ownerFilter)),
   );
 
   return (
@@ -116,7 +119,7 @@ function CatalogRow({ product, shopkeepers }: { product: CatalogProduct; shopkee
     <tbody className={`${STACKED_GROUP_CLASS} ${isEditing ? STACKED_GROUP_ACTIVE_CLASS : ''}`}>
       <tr className={STACKED_ROW_CLASS}>
         <td data-label="Producto" className={STACKED_TITLE_CELL_CLASS}>{formatProductLabel(product)}</td>
-        <td data-label="Catalogo de" className={STACKED_CELL_CLASS}>{product.ownerLabel ?? 'General'}</td>
+        <td data-label="Catalogo de" className={STACKED_CELL_CLASS}>        {product.ownerLabels.length > 0 ? product.ownerLabels.join(', ') : 'General'}</td>
         <td data-label="Precio real" className={STACKED_CELL_CLASS}>{formatCurrency(product.costPrice)}</td>
         <td data-label="Precio de venta" className={STACKED_CELL_CLASS}>{formatCurrency(product.price)}</td>
         <td data-label="Uso" className={STACKED_CELL_CLASS}>
@@ -183,7 +186,7 @@ function EditCatalogForm({
         sku: String(formData.get('sku') ?? ''),
         costPrice: Number(formData.get('costPrice')),
         price: Number(formData.get('price')),
-        ownerId: String(formData.get('ownerId') ?? ''),
+        ownerIds: formData.getAll('ownerIds').map(String),
       });
 
       if (!result.success) {
@@ -221,24 +224,11 @@ function EditCatalogForm({
           />
         </div>
         <div className="sm:col-span-3">
-          <label className={LABEL_CLASS} htmlFor={`owner-${product.id}`}>
-            Catalogo de
-          </label>
-          <select
-            id={`owner-${product.id}`}
-            name="ownerId"
-            className={INPUT_CLASS}
-            defaultValue={product.ownerId ?? ''}
-          >
-            <option value="">Todos los vendedores (general)</option>
-            {shopkeepers.map((shopkeeper) => (
-              <option key={shopkeeper.id} value={shopkeeper.id}>
-                {formatUserLabel(shopkeeper)}
-              </option>
-            ))}
-          </select>
+          <label className={LABEL_CLASS}>Catalogo de</label>
+          <OwnerCheckboxes shopkeepers={shopkeepers} defaultIds={product.ownerIds} />
           <p className="mt-1 text-xs text-slate-500">
-            Solo se puede asignar a un tendero si nadie mas (fuera de sus revendedores) lo tiene en su inventario.
+            Al quitar un tendero, nadie fuera de los tenderos marcados y sus revendedores puede tener el producto en su
+            inventario (el administrador no cuenta: transfiere su stock a un tendero).
           </p>
         </div>
         <div>
