@@ -209,7 +209,8 @@ export async function getTransferPartners(): Promise<ActionResult<TransferPartne
       }),
     ]);
 
-    const supplier = me?.supplier?.isActive ? me.supplier : null;
+    // El administrador no recibe stock (transferStock lo rechaza): no se ofrece como destino.
+    const supplier = me?.supplier?.isActive && me.supplier.role !== Role.ADMIN ? me.supplier : null;
     trace.addStep(`destinos-transferencia:${resellers.length + (supplier ? 1 : 0)}`);
 
     return [

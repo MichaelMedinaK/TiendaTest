@@ -1,15 +1,18 @@
 'use client';
 
-import { Check, Scale, X } from 'lucide-react';
+import { Check, Download, Scale, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
 import { updateInventorySheet } from '@/actions/inventory-sheet';
 import type { InventoryProduct } from '@/actions/products';
+import { generateInventoryCountPdf } from '@/actions/reports';
 import { FeedbackMessage } from '@/components/ui/FeedbackMessage';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
-import { CARD_CLASS, INPUT_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
-import { formatCurrency, formatProductLabel } from '@/lib/format';
+import { CARD_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
+import { downloadPdf } from '@/lib/download-pdf';
+import { formatCurrency, formatProductLabel, getStoreDayKey } from '@/lib/format';
+import type { InventoryCountEntry } from '@/lib/load-inventory-count';
 
 interface Difference {
   product: InventoryProduct;
@@ -41,6 +44,9 @@ export function InventoryCompare({
   const [uncountedCount, setUncountedCount] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [isPdfPending, startPdfTransition] = useTransition();
+  const [from, setFrom] = useState(() => getStoreDayKey());
+  const [to, setTo] = useState(() => getStoreDayKey());
 
   const handleCompare = () => {
     const result: Difference[] = [];
@@ -75,24 +81,25 @@ export function InventoryCompare({
     setUncountedCount(uncounted);
   };
 
-  const handleApply = () => {
+  const handleApply = async () => {
     if (!differences || differences.length === 0) {
       return;
     }
 
     setErrorMessage(null);
 
-    startTransition(async () => {
-      const confirmed = await feedback.confirm({
-        title: 'Dejar el conteo como nuevo stock',
-        message: `El stock de ${differences.length} ${differences.length === 1 ? 'producto' : 'productos'} pasara a lo que contaste. Cada ajuste queda en el historial.`,
-      });
+    // La confirmacion va fuera de la transicion: dentro, React no llega a dibujar el cuadro y el boton queda en "Guardando...".
+    const confirmed = await feedback.confirm({
+      title: 'Dejar el conteo como nuevo stock',
+      message: `El stock de ${differences.length} ${differences.length === 1 ? 'producto' : 'productos'} pasara a lo que contaste. Cada ajuste queda en el historial.`,
+      confirmLabel: 'Dejar este stock',
+    });
 
-      if (!confirmed) {
-        return;
-      }
+    if (!confirmed) {
+      return;
+    }
 
-      const result = await updateInventorySheet(
+    startTransition(async () => {      const result = await updateInventorySheet(
         ownerId,
         differences.map(({ product, counted }) => ({
           inventoryItemId: product.inventoryItemId,
@@ -109,6 +116,45 @@ export function InventoryCompare({
       feedback.success(`Stock actualizado en ${result.data.updatedCount} ${result.data.updatedCount === 1 ? 'producto' : 'productos'}`);
       router.refresh();
       onClose();
+    });
+  };
+
+  const handleDownloadPdf = () => {
+    setErrorMessage(null);
+    const entries: InventoryCountEntry[] = [];
+
+    for (const product of products) {
+      const raw = (counts[product.inventoryItemId] ?? '').trim();
+
+      if (raw === '') {
+        continue;
+      }
+
+      const counted = Number(raw);
+
+      if (!Number.isInteger(counted) || counted < 0) {
+        setErrorMessage(`La cantidad de "${product.name}" debe ser un entero de 0 o mas`);
+        return;
+      }
+
+      entries.push({ inventoryItemId: product.inventoryItemId, counted });
+    }
+
+    if (entries.length === 0) {
+      setErrorMessage('Escribe la cantidad de al menos un producto para generar el informe');
+      return;
+    }
+
+    startPdfTransition(async () => {
+      const result = await generateInventoryCountPdf(ownerId, entries, { from, to });
+
+      if (!result.success) {
+        setErrorMessage(result.error);
+        return;
+      }
+
+      downloadPdf(result.data.filename, result.data.pdf);
+      feedback.success('Informe generado');
     });
   };
 
@@ -134,6 +180,24 @@ export function InventoryCompare({
           <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onClose}>
             <X className="h-4 w-4" />
             Cerrar
+          </button>
+        </div>
+        <div className="flex flex-wrap items-end gap-3 border-t border-indigo-500/20 pt-3">
+          <p className="w-full text-sm text-zinc-700 dark:text-zinc-200">
+            <span className="font-semibold">Informe PDF para entregar.</span> Usa lo que escribiste en &quot;Tengo&quot;:
+            suma el efectivo del rango, resta los deliverys y suma lo que sacaste (lo que falta) al precio real.
+          </p>
+          <label>
+            <span className={LABEL_CLASS}>Desde</span>
+            <input type="date" value={from} max={to || undefined} className={INPUT_CLASS} onChange={(event) => setFrom(event.target.value)} />
+          </label>
+          <label>
+            <span className={LABEL_CLASS}>Hasta</span>
+            <input type="date" value={to} min={from || undefined} className={INPUT_CLASS} onChange={(event) => setTo(event.target.value)} />
+          </label>
+          <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={isPdfPending} onClick={handleDownloadPdf}>
+            <Download className="h-4 w-4" />
+            {isPdfPending ? 'Generando...' : 'Descargar informe PDF'}
           </button>
         </div>
       </div>
