@@ -30,7 +30,15 @@ export function InventoryView({
   const [isComparing, setIsComparing] = useState(false);
 
   if (isComparing) {
-    return <InventoryCompare key={ownerId} products={products} onClose={() => setIsComparing(false)} />;
+    return (
+      <InventoryCompare
+        key={ownerId}
+        ownerId={ownerId}
+        products={products}
+        canApply={!readOnly}
+        onClose={() => setIsComparing(false)}
+      />
+    );
   }
 
   if (isEditingAll) {
