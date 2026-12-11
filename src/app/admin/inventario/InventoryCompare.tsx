@@ -18,6 +18,9 @@ interface Difference {
   gap: number;
 }
 
+/** Precio real del catalogo (el que define el admin); un revendedor, que no lo ve, usa lo que paga. */
+const realPriceOf = (product: InventoryProduct) => product.catalogCostPrice ?? product.costPrice;
+
 /** Compara lo contado fisicamente contra el stock del sistema. El dinero se valora al precio real, no al de venta. */
 export function InventoryCompare({
   ownerId,
@@ -111,8 +114,8 @@ export function InventoryCompare({
 
   const missing = differences?.filter((difference) => difference.gap > 0) ?? [];
   const surplus = differences?.filter((difference) => difference.gap < 0) ?? [];
-  const missingTotal = missing.reduce((sum, { product, gap }) => sum + gap * product.costPrice, 0);
-  const surplusTotal = surplus.reduce((sum, { product, gap }) => sum + -gap * product.costPrice, 0);
+  const missingTotal = missing.reduce((sum, { product, gap }) => sum + gap * realPriceOf(product), 0);
+  const surplusTotal = surplus.reduce((sum, { product, gap }) => sum + -gap * realPriceOf(product), 0);
 
   return (
     <div className="space-y-3">
@@ -233,11 +236,11 @@ function DifferenceList({ items, tone }: { items: Difference[]; tone: 'missing' 
               <p className="font-medium text-slate-900">{formatProductLabel(product)}</p>
               <p className="text-xs text-slate-500">
                 Sistema {product.stock} - Tengo {counted} - {tone === 'missing' ? 'faltan' : 'sobran'} {units} x{' '}
-                {formatCurrency(product.costPrice)} (precio real)
+                {formatCurrency(realPriceOf(product))} (precio real)
               </p>
             </div>
             <p className={`font-semibold tabular-nums ${tone === 'missing' ? 'text-rose-600' : 'text-amber-600'}`}>
-              {formatCurrency(units * product.costPrice)}
+              {formatCurrency(units * realPriceOf(product))}
             </p>
           </li>
         );

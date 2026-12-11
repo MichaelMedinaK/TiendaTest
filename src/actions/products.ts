@@ -51,6 +51,8 @@ export interface InventoryProduct {
   name: string;
   sku: string | null;
   costPrice: number;
+  /** Precio real del catalogo (el que define el admin); null si quien mira es un revendedor, a quien no se le expone. */
+  catalogCostPrice: number | null;
   price: number;
   /** Precio de venta propio; null si usa el del catalogo. */
   customSalePrice: number | null;
@@ -108,7 +110,7 @@ const ITEM_WITH_PRODUCT = {
 } satisfies Prisma.InventoryItemInclude;
 type ItemWithProduct = Prisma.InventoryItemGetPayload<{ include: typeof ITEM_WITH_PRODUCT }>;
 
-function toInventoryProduct(item: ItemWithProduct): InventoryProduct {
+function toInventoryProduct(item: ItemWithProduct, exposeCatalogCost = false): InventoryProduct {
   return {
     id: item.productId,
     inventoryItemId: item.id,
@@ -116,6 +118,7 @@ function toInventoryProduct(item: ItemWithProduct): InventoryProduct {
     name: item.product.name,
     sku: item.product.sku,
     costPrice: effectiveCostPrice(item, item.product, item.owner.role),
+    catalogCostPrice: exposeCatalogCost ? item.product.costPrice : null,
     price: effectiveSalePrice(item, item.product),
     customSalePrice: item.salePrice,
     stock: item.stock,
@@ -143,7 +146,7 @@ export async function getProducts(owner?: string): Promise<ActionResult<Inventor
     });
     trace.addStep(`productos-listados:${items.length}`);
 
-    return items.map(toInventoryProduct);
+    return items.map((item) => toInventoryProduct(item, session.role !== 'RESELLER'));
   });
 }
 
@@ -173,7 +176,7 @@ export async function getSellableProducts(owner?: string): Promise<ActionResult<
     const disabled = new Set(exclusions.map((exclusion) => `${exclusion.userId}:${exclusion.productId}`));
     const products = items
       .filter((item) => !disabled.has(`${item.ownerId}:${item.productId}`))
-      .map(toInventoryProduct);
+      .map((item) => toInventoryProduct(item));
     const owned = new Set(items.map((item) => `${item.ownerId}:${item.productId}`));
 
     for (const owner of owners) {
@@ -193,6 +196,7 @@ export async function getSellableProducts(owner?: string): Promise<ActionResult<
             name: product.name,
             sku: product.sku,
             costPrice: product.costPrice,
+            catalogCostPrice: null,
             price: product.price,
             customSalePrice: null,
             stock: 0,
