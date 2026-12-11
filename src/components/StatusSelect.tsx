@@ -18,6 +18,8 @@ interface StatusSelectProps<TValue extends string> {
   onChangeAction: (nextValue: TValue) => Promise<ActionResult<unknown>>;
   /** Reemplaza el estilo por defecto del select (p. ej. colores segun el estado elegido). */
   getSelectClassName?: (value: TValue) => string;
+  /** Clases del contenedor (p. ej. para que ocupe el espacio sobrante de una fila). */
+  className?: string;
 }
 
 /**
@@ -30,6 +32,7 @@ export function StatusSelect<TValue extends string>({
   ariaLabel,
   onChangeAction,
   getSelectClassName,
+  className,
 }: StatusSelectProps<TValue>) {
   const [selectedValue, setSelectedValue] = useState<TValue>(value);
   const [isPending, startTransition] = useTransition();
@@ -53,7 +56,7 @@ export function StatusSelect<TValue extends string>({
   };
 
   return (
-    <div className={getSelectClassName ? undefined : 'md:min-w-[9.5rem]'}>
+    <div className={className ?? (getSelectClassName ? undefined : 'md:min-w-[9.5rem]')}>
       <select
         aria-label={ariaLabel}
         className={getSelectClassName ? getSelectClassName(selectedValue) : `${INPUT_CLASS} py-1.5`}

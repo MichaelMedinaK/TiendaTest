@@ -1,4 +1,4 @@
-import { Banknote, CalendarClock, MapPin } from 'lucide-react';
+import { CalendarClock } from 'lucide-react';
 
 import type { OrderWithItems } from '@/actions/orders';
 import { OPEN_DELIVERY_STATUSES } from '@/lib/constants';
@@ -10,7 +10,7 @@ type HighlightOrder = Pick<OrderWithItems,
   'id' | 'address' | 'deliveryMethod' | 'deliveryStatus' | 'scheduledDate' | 'scheduledFrom' | 'scheduledTo' | 'extraAmount' | 'total'
 >;
 
-/** Direccion, horario y monto a cobrar de la entrega con letra grande: es lo primero que se consulta al salir a entregar. */
+/** Direccion, horario y monto a cobrar de la entrega: es lo primero que se consulta al salir a entregar. Sin caja propia, para vivir dentro de la tarjeta. */
 export function DeliveryHighlight({ order, showDate = true }: { order: HighlightOrder; showDate?: boolean }) {
   const { address } = order;
   const schedule = formatSchedule(order, showDate);
@@ -22,26 +22,20 @@ export function DeliveryHighlight({ order, showDate = true }: { order: Highlight
   }
 
   return (
-    <div className="space-y-1.5 rounded-lg border-l-4 border-indigo-500 bg-zinc-100 px-3 py-2 text-left text-lg font-bold leading-snug text-slate-900 dark:bg-zinc-800/60">
-      {address && (
-        <p className="flex items-start gap-2">
-          <MapPin className="mt-1 h-5 w-5 shrink-0 text-indigo-500" />
-          <span>{address}</span>
-        </p>
+    <div className="space-y-1.5 text-left">
+      {address && <p className="break-words text-base font-semibold leading-snug text-zinc-900 dark:text-white">{address}</p>}
+      {(schedule || canPrintLabel) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          {schedule && (
+            <p className="flex items-center gap-1.5 text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
+              <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+              {schedule}
+            </p>
+          )}
+          {canPrintLabel && <DeliveryLabel orderId={order.id} />}
+        </div>
       )}
-      {schedule && (
-        <p className="flex items-start gap-2 text-brand-800">
-          <CalendarClock className="mt-1 h-5 w-5 shrink-0 text-brand-500" />
-          <span>{schedule}</span>
-        </p>
-      )}
-      {amount && (
-        <p className="flex items-start gap-2 text-emerald-700 dark:text-emerald-400">
-          <Banknote className="mt-1 h-5 w-5 shrink-0" />
-          <span>{amount}</span>
-        </p>
-      )}
-      {canPrintLabel && <DeliveryLabel orderId={order.id} />}
+      {amount && <p className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{amount}</p>}
     </div>
   );
 }

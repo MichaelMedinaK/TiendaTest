@@ -51,8 +51,8 @@ export interface InventoryProduct {
   name: string;
   sku: string | null;
   costPrice: number;
-  /** Precio real del catalogo (el que define el admin); null si quien mira es un revendedor, a quien no se le expone. */
-  catalogCostPrice: number | null;
+  /** Precio real del catalogo (costPrice de Product, el que define el admin). */
+  catalogCostPrice: number;
   price: number;
   /** Precio de venta propio; null si usa el del catalogo. */
   customSalePrice: number | null;
@@ -110,7 +110,7 @@ const ITEM_WITH_PRODUCT = {
 } satisfies Prisma.InventoryItemInclude;
 type ItemWithProduct = Prisma.InventoryItemGetPayload<{ include: typeof ITEM_WITH_PRODUCT }>;
 
-function toInventoryProduct(item: ItemWithProduct, exposeCatalogCost = false): InventoryProduct {
+function toInventoryProduct(item: ItemWithProduct): InventoryProduct {
   return {
     id: item.productId,
     inventoryItemId: item.id,
@@ -118,7 +118,7 @@ function toInventoryProduct(item: ItemWithProduct, exposeCatalogCost = false): I
     name: item.product.name,
     sku: item.product.sku,
     costPrice: effectiveCostPrice(item, item.product, item.owner.role),
-    catalogCostPrice: exposeCatalogCost ? item.product.costPrice : null,
+    catalogCostPrice: item.product.costPrice,
     price: effectiveSalePrice(item, item.product),
     customSalePrice: item.salePrice,
     stock: item.stock,
@@ -146,7 +146,7 @@ export async function getProducts(owner?: string): Promise<ActionResult<Inventor
     });
     trace.addStep(`productos-listados:${items.length}`);
 
-    return items.map((item) => toInventoryProduct(item, session.role !== 'RESELLER'));
+    return items.map((item) => toInventoryProduct(item));
   });
 }
 
@@ -196,7 +196,7 @@ export async function getSellableProducts(owner?: string): Promise<ActionResult<
             name: product.name,
             sku: product.sku,
             costPrice: product.costPrice,
-            catalogCostPrice: null,
+            catalogCostPrice: product.costPrice,
             price: product.price,
             customSalePrice: null,
             stock: 0,

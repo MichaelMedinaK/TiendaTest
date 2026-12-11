@@ -18,8 +18,8 @@ interface Difference {
   gap: number;
 }
 
-/** Precio real del catalogo (el que define el admin); un revendedor, que no lo ve, usa lo que paga. */
-const realPriceOf = (product: InventoryProduct) => product.catalogCostPrice ?? product.costPrice;
+/** Precio real del catalogo (costPrice del producto), siempre; no el costo propio del dueno ni el precio de venta. */
+const realPriceOf = (product: InventoryProduct) => product.catalogCostPrice;
 
 /** Compara lo contado fisicamente contra el stock del sistema. El dinero se valora al precio real, no al de venta. */
 export function InventoryCompare({

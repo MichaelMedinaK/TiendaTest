@@ -13,7 +13,7 @@ import { DeliveryHighlight } from '@/components/DeliveryHighlight';
 import { OrderItemsList } from '@/components/OrderItemsList';
 import { PaymentsControl } from '@/components/PaymentsControl';
 import { StatusSelect } from '@/components/StatusSelect';
-import { BADGE_CLASS, CARD_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
+import { CARD_CLASS, PRIMARY_BUTTON_CLASS } from '@/components/ui/styles';
 import { NEW_SALE_ANCHOR } from '@/lib/constants';
 import { formatCurrency, formatScheduleDay, formatShipping, formatUserLabel } from '@/lib/format';
 import { DELIVERY_METHOD_LABELS, DELIVERY_STATUS_LABELS, ORDER_KIND_LABELS, toSelectOptions } from '@/lib/labels';
@@ -24,6 +24,8 @@ import { OrderForm } from '../ventas/OrderForm';
 
 const DELIVERY_STATUS_OPTIONS = toSelectOptions(DELIVERY_STATUS_LABELS);
 const NO_DATE_KEY = 'sin-fecha';
+const COMPACT_SELECT_CLASS =
+  'h-9 w-full rounded-lg border border-zinc-300 bg-white px-2 text-xs text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-100';
 
 interface OrderGroup {
   key: string;
@@ -113,44 +115,66 @@ export function SalesBoard({
               const showReference = reference !== 'venta' && !(isErrand && reference === 'tramite');
               const shipping = formatShipping(order);
               return (
-              <article key={order.id} className={`${CARD_CLASS} space-y-3`}>
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className={`${BADGE_CLASS} bg-indigo-100 uppercase tracking-wide text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300`}>
-                    {isErrand ? ORDER_KIND_LABELS.ERRAND : DELIVERY_METHOD_LABELS[order.deliveryMethod]}
-                  </span>
-                  {showReference && (
-                    <span className="break-words font-medium text-slate-900">{order.reference}</span>
-                  )}
-                  {!isErrand && <strong className="ml-auto text-brand-800">{formatCurrency(order.total)}</strong>}
+              <article
+                key={order.id}
+                className={`space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800/80 dark:bg-zinc-900/60 dark:shadow-none ${isErrand ? 'border-l-2 border-l-indigo-500' : ''}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    {showReference && (
+                      <span className="break-words text-sm font-semibold text-zinc-900 dark:text-white">{order.reference}</span>
+                    )}
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium uppercase tracking-wide ${
+                        isErrand
+                          ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                          : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+                      }`}
+                    >
+                      {isErrand ? ORDER_KIND_LABELS.ERRAND : DELIVERY_METHOD_LABELS[order.deliveryMethod]}
+                    </span>
+                  </div>
+                  <div className="shrink-0 text-right text-xs text-zinc-500 dark:text-zinc-400">
+                    {shipping && <p>{shipping.replace(' - ', ' · ')}</p>}
+                    {!isErrand && (
+                      <p className="mt-0.5 text-sm font-semibold tabular-nums text-zinc-900 dark:text-white">{formatCurrency(order.total)}</p>
+                    )}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-x-3 text-xs text-slate-500 empty:hidden">
-                  {showSeller && <span>Vendedor: {formatUserLabel(order.seller)}</span>}
-                  {shipping && <span>{shipping}</span>}
-                </div>
+                {showSeller && <p className="text-xs text-zinc-500 dark:text-zinc-400">Vendedor: {formatUserLabel(order.seller)}</p>}
 
                 <DeliveryHighlight order={order} showDate={false} />
 
                 {!isErrand && <OrderItemsList items={order.items} />}
 
-                <div className="space-y-3 border-t border-brand-100 pt-3">
-                  <PaymentsControl order={order} />
-                  <div>
-                    <p className="mb-1 text-xs font-medium text-slate-500">Envio</p>
-                    <StatusSelect<DeliveryStatus>
-                      ariaLabel={`Estado del envio de ${order.reference}`}
-                      value={order.deliveryStatus}
-                      options={DELIVERY_STATUS_OPTIONS}
-                      onChangeAction={(nextStatus) => refreshAfter(updateDeliveryStatus(order.id, nextStatus))}
-                    />
-                  </div>
+                <div className="border-t border-zinc-200 pt-3 dark:border-zinc-800/70">
+                  <PaymentsControl
+                    order={order}
+                    actions={{
+                      before: (
+                        <StatusSelect<DeliveryStatus>
+                          className="min-w-0 flex-1"
+                          getSelectClassName={() => COMPACT_SELECT_CLASS}
+                          ariaLabel={`Estado del envio de ${order.reference}`}
+                          value={order.deliveryStatus}
+                          options={DELIVERY_STATUS_OPTIONS}
+                          onChangeAction={(nextStatus) => refreshAfter(updateDeliveryStatus(order.id, nextStatus))}
+                        />
+                      ),
+                      after: !readOnly && (
+                        <button
+                          type="button"
+                          title="Editar venta"
+                          aria-label={`Editar ${order.reference}`}
+                          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-zinc-300 bg-white text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
+                          onClick={() => setEditingOrderId(order.id)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                      ),
+                    }}
+                  />
                 </div>
-
-                {!readOnly && (
-                  <button type="button" aria-label={`Editar ${order.reference}`} className={`${SECONDARY_BUTTON_CLASS} w-full`} onClick={() => setEditingOrderId(order.id)}>
-                    <Pencil className="h-4 w-4" />
-                    Editar
-                  </button>
-                )}
               </article>
               );
             })}

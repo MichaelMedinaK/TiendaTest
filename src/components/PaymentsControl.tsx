@@ -2,7 +2,7 @@
 
 import { Wallet } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { FormEvent, useState, useTransition } from 'react';
+import { FormEvent, type ReactNode, useState, useTransition } from 'react';
 
 import type { PaymentMethod } from '@prisma/client';
 
@@ -19,6 +19,9 @@ const PAYMENT_METHOD_OPTIONS = toSelectOptions(PAYMENT_METHOD_LABELS);
 
 const PAYMENTS_BUTTON_CLASS =
   'inline-flex items-center justify-center gap-1.5 rounded-lg border border-brand-300 bg-brand-100 px-2.5 py-1 text-xs font-semibold text-brand-800 transition hover:bg-brand-200';
+
+const COMPACT_PAYMENTS_BUTTON_CLASS =
+  'inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-200 dark:hover:bg-zinc-800';
 
 /** Lo cobrado por metodo ("Efectivo S/ 10.00 / Transferencia S/ 20.00"); sin cobros, el metodo previsto en la venta. */
 export function PaidByMethod({ order, className = '' }: { order: OrderWithItems; className?: string }) {
@@ -39,34 +42,66 @@ export function PaidByMethod({ order, className = '' }: { order: OrderWithItems;
   );
 }
 
-/** Estado de pago, lo cobrado y el boton que abre el detalle de cobros. */
-export function PaymentsSummary({ order, isOpen, onToggle }: { order: OrderWithItems; isOpen: boolean; onToggle: () => void }) {
+/**
+ * Estado de pago, lo cobrado y el boton que abre el detalle de cobros. Con `actions`, el boton queda en una fila
+ * propia junto a esos controles (antes y despues de "Cobros"), mas compacta para tarjetas de celular.
+ */
+export function PaymentsSummary({
+  order,
+  isOpen,
+  onToggle,
+  actions,
+}: {
+  order: OrderWithItems;
+  isOpen: boolean;
+  onToggle: () => void;
+  actions?: { before?: ReactNode; after?: ReactNode };
+}) {
+  const paymentsButton = (
+    <button
+      type="button"
+      aria-expanded={isOpen}
+      className={actions ? COMPACT_PAYMENTS_BUTTON_CLASS : PAYMENTS_BUTTON_CLASS}
+      onClick={onToggle}
+    >
+      <Wallet className="h-3.5 w-3.5" />
+      Cobros
+    </button>
+  );
+
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className={`${BADGE_CLASS} ${PAYMENT_STATUS_BADGES[order.paymentStatus]}`}>
-        {PAYMENT_STATUS_LABELS[order.paymentStatus]}
-      </span>
-      <span className="text-xs font-medium text-brand-800">
-        Cobrado {formatCurrency(getPaidAmount(order.payments))} de {formatCurrency(order.total)}
-      </span>
-      {getPaidByMethod(order.payments).length > 1 && (
-        <PaidByMethod order={order} className="w-full text-xs text-slate-500" />
+    <div className={actions ? 'space-y-2.5' : 'flex flex-wrap items-center gap-x-2 gap-y-1'}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={`${BADGE_CLASS} ${PAYMENT_STATUS_BADGES[order.paymentStatus]}`}>
+          {PAYMENT_STATUS_LABELS[order.paymentStatus]}
+        </span>
+        <span className="text-xs font-medium tabular-nums text-brand-800">
+          Cobrado {formatCurrency(getPaidAmount(order.payments))} de {formatCurrency(order.total)}
+        </span>
+        {getPaidByMethod(order.payments).length > 1 && (
+          <PaidByMethod order={order} className="w-full text-xs text-slate-500" />
+        )}
+      </div>
+      {actions ? (
+        <div className="flex items-center gap-2">
+          {actions.before}
+          {paymentsButton}
+          {actions.after}
+        </div>
+      ) : (
+        paymentsButton
       )}
-      <button type="button" aria-expanded={isOpen} className={PAYMENTS_BUTTON_CLASS} onClick={onToggle}>
-        <Wallet className="h-3.5 w-3.5" />
-        Cobros
-      </button>
     </div>
   );
 }
 
 /** Resumen de pago con el detalle de cobros desplegable debajo (para tarjetas). */
-export function PaymentsControl({ order }: { order: OrderWithItems }) {
+export function PaymentsControl({ order, actions }: { order: OrderWithItems; actions?: { before?: ReactNode; after?: ReactNode } }) {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
     <div className="space-y-2">
-      <PaymentsSummary order={order} isOpen={isOpen} onToggle={() => setIsOpen((open) => !open)} />
+      <PaymentsSummary order={order} isOpen={isOpen} onToggle={() => setIsOpen((open) => !open)} actions={actions} />
       {isOpen && <PaymentsPanel order={order} />}
     </div>
   );
