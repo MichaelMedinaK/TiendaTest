@@ -43,23 +43,20 @@ export function InventoryView({
     );
   }
 
-  return (
-    <div className="space-y-3">
-      {products.length > 0 && (
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsComparing(true)}>
-            <Scale className="h-4 w-4" />
-            Comparar
-          </button>
-          {canEditAll && (
-            <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsEditingAll(true)}>
-              <TableProperties className="h-4 w-4" />
-              Cambiar todo el inventario
-            </button>
-          )}
-        </div>
+  const toolbarActions = (
+    <>
+      <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsComparing(true)}>
+        <Scale className="h-4 w-4" />
+        Comparar
+      </button>
+      {canEditAll && (
+        <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setIsEditingAll(true)}>
+          <TableProperties className="h-4 w-4" />
+          Cambiar todo el inventario
+        </button>
       )}
-      <InventoryTable products={products} />
-    </div>
+    </>
   );
+
+  return <InventoryTable products={products} toolbarActions={products.length > 0 ? toolbarActions : null} />;
 }

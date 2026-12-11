@@ -1,8 +1,8 @@
 'use client';
 
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, History } from 'lucide-react';
+import { History, Minus, Pencil, Plus, Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { FormEvent, type ReactNode, useEffect, useState, useTransition } from 'react';
+import { FormEvent, type ReactNode, useEffect, useMemo, useState, useTransition } from 'react';
 
 import {
   type InventoryProduct,
@@ -13,131 +13,253 @@ import {
 import { FeedbackMessage } from '@/components/ui/FeedbackMessage';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import {
-  BADGE_CLASS,
   CARD_CLASS,
   INPUT_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
-  STACKED_CELL_CLASS,
-  STACKED_EDIT_CELL_CLASS,
-  STACKED_EDIT_ROW_CLASS,
-  STACKED_GROUP_ACTIVE_CLASS,
-  STACKED_GROUP_CLASS,
-  STACKED_HEAD_CLASS,
-  STACKED_ROW_CLASS,
-  STACKED_TABLE_CLASS,
-  STACKED_TITLE_CELL_CLASS,
-  STACKED_WRAPPER_CLASS,
-  TABLE_HEAD_CELL_CLASS,
 } from '@/components/ui/styles';
 import { LOW_STOCK_THRESHOLD } from '@/lib/constants';
 import { formatCurrency, formatDateTime, formatProductLabel } from '@/lib/format';
 import { MOVEMENT_TYPE_LABELS } from '@/lib/labels';
+import { matchesSearch } from '@/lib/search-text';
 
 import { SalePriceForm } from './SalePriceForm';
 
-const COLUMN_COUNT = 2;
+const COLUMN_COUNT = 5;
 
-type Panel = 'ENTRY' | 'EXIT' | 'HISTORY';
+type Panel = 'ENTRY' | 'EXIT' | 'HISTORY' | 'PRICE';
+type StockFilter = 'ALL' | 'LOW' | 'EMPTY';
 
-export function InventoryTable({ products }: { products: InventoryProduct[] }) {
+const STOCK_FILTER_OPTIONS: { value: StockFilter; label: string }[] = [
+  { value: 'ALL', label: 'Todos' },
+  { value: 'LOW', label: 'Stock bajo' },
+  { value: 'EMPTY', label: 'Sin stock' },
+];
+
+const MUTED_TEXT = 'text-zinc-500 dark:text-zinc-400';
+const SHEET_BORDER = 'border-zinc-200 dark:border-zinc-800/80';
+const SHEET_DIVIDERS = 'divide-x divide-zinc-200/70 dark:divide-zinc-800/50';
+const HEAD_CELL_CLASS = `px-3 py-2 text-[11px] font-medium uppercase tracking-wider ${MUTED_TEXT}`;
+const CELL_CLASS = 'px-3 py-2.5 align-middle';
+const SEARCH_CONTROL_CLASS =
+  'h-9 w-full rounded-lg border border-zinc-300 bg-white pl-9 pr-3 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500';
+const ICON_BUTTON_CLASS =
+  'inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 transition dark:text-zinc-400';
+
+const isEmptyStock = (stock: number) => stock <= 0;
+const isLowStock = (stock: number) => stock > 0 && stock <= LOW_STOCK_THRESHOLD;
+
+function getStockBadge(stock: number): { className: string; hint: string | null } {
+  if (isEmptyStock(stock)) {
+    return {
+      className: 'border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-400',
+      hint: stock < 0 ? 'por reponer' : 'sin stock',
+    };
+  }
+
+  if (isLowStock(stock)) {
+    return { className: 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-400', hint: 'bajo' };
+  }
+
+  return { className: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400', hint: null };
+}
+
+export function InventoryTable({
+  products,
+  toolbarActions,
+}: {
+  products: InventoryProduct[];
+  /** Botones extra de la barra superior (p. ej. comparar o editar todo). */
+  toolbarActions?: ReactNode;
+}) {
+  const [searchText, setSearchText] = useState('');
+  const [stockFilter, setStockFilter] = useState<StockFilter>('ALL');
+
+  const visibleProducts = useMemo(
+    () =>
+      products.filter((product) => {
+        const matchesStock =
+          stockFilter === 'ALL' ||
+          (stockFilter === 'LOW' ? isLowStock(product.stock) : isEmptyStock(product.stock));
+
+        return matchesStock && matchesSearch(searchText, product.name, product.sku);
+      }),
+    [products, searchText, stockFilter],
+  );
+
   if (products.length === 0) {
     return <div className={`${CARD_CLASS} text-sm text-slate-500`}>Todavia no hay productos en este inventario.</div>;
   }
 
   return (
-    <div className={STACKED_WRAPPER_CLASS}>
-      <table className={STACKED_TABLE_CLASS}>
-        <thead className={STACKED_HEAD_CLASS}>
-          <tr>
-            <th className={TABLE_HEAD_CELL_CLASS}>Producto - SKU</th>
-            <th className={TABLE_HEAD_CELL_CLASS}>Precio de venta</th>
-          </tr>
-        </thead>
-        {products.map((product) => (
-          <ProductRow key={product.inventoryItemId} product={product} />
-        ))}
-      </table>
+    <div className="space-y-3">
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+        <div className="relative flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+          <input
+            type="search"
+            aria-label="Buscar productos"
+            placeholder="Buscar por nombre o SKU..."
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+            className={SEARCH_CONTROL_CLASS}
+          />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="group" aria-label="Filtrar por stock" className="inline-flex rounded-lg border border-zinc-300 p-0.5 dark:border-zinc-700">
+            {STOCK_FILTER_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={stockFilter === option.value}
+                className={`h-8 rounded-md px-3 text-sm font-medium transition ${
+                  stockFilter === option.value
+                    ? 'bg-indigo-600 text-white'
+                    : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                }`}
+                onClick={() => setStockFilter(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          <p className={`text-xs tabular-nums ${MUTED_TEXT}`}>
+            {visibleProducts.length} de {products.length}
+          </p>
+
+          {toolbarActions}
+        </div>
+      </div>
+
+      <div className={`overflow-x-auto rounded-xl border bg-white dark:bg-zinc-900/40 ${SHEET_BORDER}`}>
+        <table className="w-full min-w-[40rem] border-collapse text-sm">
+          <thead className={`border-b bg-zinc-50 dark:bg-zinc-900/80 ${SHEET_BORDER}`}>
+            <tr className={SHEET_DIVIDERS}>
+              <th className={`${HEAD_CELL_CLASS} text-left`}>Producto / SKU</th>
+              <th className={`${HEAD_CELL_CLASS} text-center`}>Stock</th>
+              <th className={`${HEAD_CELL_CLASS} text-right`}>Precio real</th>
+              <th className={`${HEAD_CELL_CLASS} text-right`}>Precio de venta</th>
+              <th className={`${HEAD_CELL_CLASS} text-left`}>Acciones</th>
+            </tr>
+          </thead>
+          {visibleProducts.map((product) => (
+            <ProductRow key={product.inventoryItemId} product={product} />
+          ))}
+          {visibleProducts.length === 0 && (
+            <tbody>
+              <tr>
+                <td colSpan={COLUMN_COUNT} className={`px-3 py-8 text-center text-sm ${MUTED_TEXT}`}>
+                  Ningun producto coincide con la busqueda.
+                </td>
+              </tr>
+            </tbody>
+          )}
+        </table>
+      </div>
     </div>
   );
 }
 
 function ProductRow({ product }: { product: InventoryProduct }) {
-  const [isExpanded, setIsExpanded] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
 
-  const isLowStock = product.stock <= LOW_STOCK_THRESHOLD;
+  const stockBadge = getStockBadge(product.stock);
   const togglePanel = (next: Panel) => setPanel((current) => (current === next ? null : next));
   const closePanel = () => setPanel(null);
+  const actionClass = (target: Panel, hoverClass: string) =>
+    `${ICON_BUTTON_CLASS} ${panel === target ? 'bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-white' : ''} ${hoverClass}`;
 
   return (
-    <tbody className={`${STACKED_GROUP_CLASS} ${isExpanded ? STACKED_GROUP_ACTIVE_CLASS : ''}`}>
-      <tr className={`${STACKED_ROW_CLASS} cursor-pointer`} onClick={() => setIsExpanded((expanded) => !expanded)}>
-        <td data-label="Producto" className={STACKED_TITLE_CELL_CLASS}>
-          <button type="button" aria-expanded={isExpanded} className="flex w-full items-center gap-2 text-left">
-            <ChevronDown className={`h-4 w-4 shrink-0 transition ${isExpanded ? 'rotate-180' : ''}`} />
-            {formatProductLabel(product)}
-          </button>
+    <tbody className={`border-b last:border-b-0 ${SHEET_BORDER}`}>
+      <tr className={`${SHEET_DIVIDERS} hover:bg-zinc-50 dark:hover:bg-zinc-800/30`}>
+        <td className={`${CELL_CLASS} min-w-[12rem]`}>
+          <span className="font-semibold text-zinc-900 dark:text-white">{product.name}</span>
+          {product.sku && (
+            <span className="ml-2 rounded border border-zinc-200 bg-zinc-100 px-1.5 py-px text-xs text-zinc-500 dark:border-zinc-700/80 dark:bg-zinc-800/80 dark:text-zinc-400">
+              {product.sku}
+            </span>
+          )}
         </td>
-        <td data-label="Precio de venta" className={STACKED_CELL_CLASS}>{formatCurrency(product.price)}</td>
+
+        <td className={`${CELL_CLASS} text-center`}>
+          <span
+            className={`inline-flex min-w-[2.5rem] items-center justify-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${stockBadge.className}`}
+            title={stockBadge.hint ?? undefined}
+          >
+            {product.stock}
+          </span>
+        </td>
+
+        <td className={`${CELL_CLASS} text-right tabular-nums text-zinc-500 dark:text-zinc-400`}>
+          {formatCurrency(product.costPrice)}
+        </td>
+
+        <td className={`${CELL_CLASS} text-right tabular-nums`}>
+          <span className="font-medium text-zinc-900 dark:text-white">{formatCurrency(product.price)}</span>
+          {product.customSalePrice === null && <span className={`block text-[11px] ${MUTED_TEXT}`}>del catalogo</span>}
+        </td>
+
+        <td className={CELL_CLASS}>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              title="Entrada de stock"
+              aria-label={`Entrada de stock de ${product.name}`}
+              aria-expanded={panel === 'ENTRY'}
+              className={actionClass('ENTRY', 'hover:bg-emerald-500/10 hover:text-emerald-600 dark:hover:text-emerald-400')}
+              onClick={() => togglePanel('ENTRY')}
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              title="Salida de stock"
+              aria-label={`Salida de stock de ${product.name}`}
+              aria-expanded={panel === 'EXIT'}
+              className={actionClass('EXIT', 'hover:bg-rose-500/10 hover:text-rose-600 dark:hover:text-rose-400')}
+              onClick={() => togglePanel('EXIT')}
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              title="Historial de movimientos"
+              aria-label={`Historial de ${product.name}`}
+              aria-expanded={panel === 'HISTORY'}
+              className={actionClass('HISTORY', 'hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white')}
+              onClick={() => togglePanel('HISTORY')}
+            >
+              <History className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              title="Editar precio de venta"
+              aria-label={`Editar precio de venta de ${product.name}`}
+              aria-expanded={panel === 'PRICE'}
+              className={actionClass('PRICE', 'hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-white')}
+              onClick={() => togglePanel('PRICE')}
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          </div>
+        </td>
       </tr>
 
-      {isExpanded && (
-        <tr className={STACKED_EDIT_ROW_CLASS}>
-          <td colSpan={COLUMN_COUNT} className={STACKED_EDIT_CELL_CLASS}>
-            <div className="space-y-4">
-              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <Detail label="Precio real">{formatCurrency(product.costPrice)}</Detail>
-                <Detail label="Precio de venta">
-                  {formatCurrency(product.price)}
-                  {product.customSalePrice === null && <span className="block text-xs font-normal text-slate-500">del catalogo</span>}
-                </Detail>
-                <Detail label="Margen">{formatCurrency(product.price - product.costPrice)}</Detail>
-                <Detail label="Stock">
-                  <span
-                    className={`${BADGE_CLASS} ${isLowStock ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}`}
-                  >
-                    {product.stock} {product.stock < 0 ? '(por reponer)' : isLowStock ? '(bajo)' : ''}
-                  </span>
-                </Detail>
-              </dl>
-
-              <SalePriceForm product={product} />
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => togglePanel('ENTRY')}>
-                  <ArrowDownToLine className="h-4 w-4 text-emerald-600" />
-                  Entrada
-                </button>
-                <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => togglePanel('EXIT')}>
-                  <ArrowUpFromLine className="h-4 w-4 text-rose-600" />
-                  Salida
-                </button>
-                <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => togglePanel('HISTORY')}>
-                  <History className="h-4 w-4" />
-                  Historial
-                </button>
-              </div>
-
-              {(panel === 'ENTRY' || panel === 'EXIT') && (
-                <MovementForm product={product} type={panel} onFinished={closePanel} />
-              )}
-              {panel === 'HISTORY' && <HistoryList inventoryItemId={product.inventoryItemId} />}
-            </div>
+      {panel && (
+        <tr className={`border-t bg-zinc-50 dark:bg-zinc-900/60 ${SHEET_BORDER}`}>
+          <td colSpan={COLUMN_COUNT} className="p-4">
+            {(panel === 'ENTRY' || panel === 'EXIT') && (
+              <MovementForm product={product} type={panel} onFinished={closePanel} />
+            )}
+            {panel === 'HISTORY' && <HistoryList inventoryItemId={product.inventoryItemId} />}
+            {panel === 'PRICE' && <SalePriceForm product={product} />}
           </td>
         </tr>
       )}
     </tbody>
-  );
-}
-
-function Detail({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className="mt-0.5 text-sm font-medium text-slate-900">{children}</dd>
-    </div>
   );
 }
 
