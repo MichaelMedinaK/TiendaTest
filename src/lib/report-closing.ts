@@ -21,6 +21,8 @@ interface StockMovement {
 export function closingStock(current: number, movements: StockMovement[], { from, to }: ReportPeriod) {
   let stock = current;
   let other = 0;
+  let received = 0;
+  let taken = 0;
   let sold = 0;
   for (const [index, movement] of movements.entries()) {
     const day = toStoreDay(movement.createdAt);
@@ -32,10 +34,12 @@ export function closingStock(current: number, movements: StockMovement[], { from
       } else if (!(index === 0 && (movement.type === 'ENTRY' || movement.type === 'TRANSFER_IN'))) {
         // La primera carga del inventario se presenta como stock inicial, no tambien como reposicion.
         other += movement.quantity;
+        if (movement.quantity > 0) received += movement.quantity;
+        else taken -= movement.quantity;
       }
     }
   }
-  return { initial: stock - other + sold, other, sold, stock };
+  return { initial: stock - other + sold, other, received, taken, sold, stock };
 }
 
 export interface ReportStockRow extends ReturnType<typeof closingStock> {

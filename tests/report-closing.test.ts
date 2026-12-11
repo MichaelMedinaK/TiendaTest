@@ -23,8 +23,18 @@ test('el cierre historico reconstruye el stock sin descontar dos veces la venta 
     { type: 'SALE_RETURN', quantity: 2, createdAt: second },
     { type: 'ENTRY', quantity: 9, createdAt: third },
   ];
-  assert.deepEqual(closingStock(7, movements, period), { initial: 8, other: 3, sold: 13, stock: -2 });
-  assert.deepEqual(closingStock(7, movements, {}), { initial: 12, other: 12, sold: 17, stock: 7 });
+  assert.deepEqual(closingStock(7, movements, period), { initial: 8, other: 3, received: 3, taken: 0, sold: 13, stock: -2 });
+  assert.deepEqual(closingStock(7, movements, {}), { initial: 12, other: 12, received: 12, taken: 0, sold: 17, stock: 7 });
+});
+
+test('el cierre separa lo que entro de lo que se saco por salida o transferencia', () => {
+  const movements: Parameters<typeof closingStock>[1] = [
+    { type: 'ENTRY', quantity: 10, createdAt: first },
+    { type: 'EXIT', quantity: -3, createdAt: second },
+    { type: 'TRANSFER_OUT', quantity: -2, createdAt: second },
+    { type: 'SALE', quantity: -1, createdAt: second },
+  ];
+  assert.deepEqual(closingStock(4, movements, period), { initial: 10, other: -5, received: 0, taken: 5, sold: 1, stock: 4 });
 });
 
 const seller = { id: 'v', name: 'Vendedora', email: 'v@example.invalid' };
@@ -114,7 +124,7 @@ test('el PDF conserva la direccion y todos los productos incluso si una venta oc
   const order = { ...sale, items, total: 95, address: `${'Sector norte '.repeat(35)}CASA-FINAL`,
     payments: [payment(95, 'CASH', second)] };
   const stock = [{ name: 'Producto 1', sku: null, owner: 'Vendedora', price: 1, costPrice: 0,
-    initial: 8, other: 0, sold: 1, stock: 7 }];
+    initial: 8, other: 0, received: 0, taken: 0, sold: 1, stock: 7 }];
   const pdf = await PDFDocument.load(await buildReportPdf({
     period: {}, orders: [order], stockRows: stock, scopeLabel: 'Vendedora', showSellers: false,
     summary: buildReportSummary([order], stock), settlement: buildSettlement([order], {}),

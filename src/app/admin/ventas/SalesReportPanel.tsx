@@ -60,8 +60,8 @@ export function SalesReportPanel({ sellers, initialRange, onClose }: SalesReport
         <div>
           <h3 className="font-semibold text-slate-900">Reporte de ventas en PDF</h3>
           <p className="text-sm text-slate-600">
-            Efectivo recibido, deliverys hechos, total a entregar al tendero, productos que salieron del stock y el
-            detalle de los pedidos del periodo.
+            Efectivo recibido, deliverys hechos, total a entregar al tendero, inventario del periodo (stock inicial, lo
+            que se saco, lo vendido y lo que queda), productos que salieron del stock y el detalle de los pedidos.
           </p>
         </div>
         <button type="button" aria-label="Cerrar" className={SECONDARY_BUTTON_CLASS} onClick={onClose}>

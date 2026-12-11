@@ -3,7 +3,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import type { OrderWithItems } from '@/actions/orders';
 
 import { formatCurrency, formatDateTime, formatProductLabel } from './format';
-import type { Settlement } from './report-closing';
+import type { ReportStockRow, Settlement } from './report-closing';
 import {
   buildOrderTableRows,
   describePeriod,
@@ -20,6 +20,8 @@ export interface SalesClosingInput {
   orders: OrderWithItems[];
   summary: ReportSummary;
   settlement: Settlement;
+  /** Stock de cada producto en el periodo: inicial, entradas, salidas, vendido y lo que queda. */
+  stockRows: Omit<ReportStockRow, 'price' | 'costPrice'>[];
   showSellers: boolean;
 }
 
@@ -51,6 +53,38 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
   if (settlement.withoutKmCount > 0) {
     writer.note(`${settlement.withoutKmCount} delivery(s) sin kilometros: no tienen precio de envio y no suman.`);
   }
+
+  writer.heading('Inventario: lo que se saco, lo vendido y lo que queda');
+  writer.table(
+    [
+      { header: 'Producto', width: 175 },
+      { header: 'Inicial', width: 55, align: 'right' },
+      { header: 'Entradas', width: 62, align: 'right' },
+      { header: 'Saco', width: 55, align: 'right' },
+      { header: 'Vendido', width: 62, align: 'right' },
+      { header: 'Queda', width: 106, align: 'right' },
+    ],
+    input.stockRows.map((row) => ({
+      cells: [
+        formatProductLabel(row),
+        String(row.initial),
+        row.received > 0 ? `+${row.received}` : '-',
+        row.taken > 0 ? `-${row.taken}` : '-',
+        String(row.sold),
+        String(row.stock),
+      ],
+      details: input.showSellers ? [`Inventario: ${row.owner}`] : [],
+    })),
+    'No hay inventario en este periodo.',
+  );
+  writer.note(
+    'Queda = inicial + entradas - lo que saco - vendido. "Saco" son salidas manuales y transferencias enviadas; "Vendido" son ventas netas (sin devueltas). Queda es el stock con el que empieza el siguiente periodo; un negativo son unidades por reponer.',
+  );
+  writer.figures([
+    ['Unidades que saco', String(input.stockRows.reduce((total, row) => total + row.taken, 0))],
+    ['Unidades vendidas', String(input.stockRows.reduce((total, row) => total + row.sold, 0))],
+    ['Unidades que quedan', String(input.stockRows.reduce((total, row) => total + row.stock, 0))],
+  ]);
 
   const units = [...summary.soldProducts].sort((a, b) => b.units - a.units || a.name.localeCompare(b.name));
 
