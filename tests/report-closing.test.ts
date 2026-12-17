@@ -5,7 +5,7 @@ import { decodePDFRawStream, PDFArray, PDFDocument, PDFRawStream } from 'pdf-lib
 import type { OrderWithItems } from '../src/actions/orders';
 import { formatCurrency } from '../src/lib/format';
 import { buildPeriodSummary, getPeriodRange } from '../src/lib/period-summary';
-import { buildSettlement, closingStock } from '../src/lib/report-closing';
+import { buildSettlement, closingStock, soldForOrders } from '../src/lib/report-closing';
 import { buildReportPdf } from '../src/lib/report-pdf';
 import { buildReportSummary, filterOrdersByPeriod } from '../src/lib/report-summary';
 import { buildSalesClosingPdf, summarizeStockCount } from '../src/lib/sales-closing-pdf';
@@ -101,6 +101,16 @@ test('el cierre separa lo que entro de lo que se saco por salida o transferencia
     { type: 'SALE', quantity: -1, createdAt: second },
   ];
   assert.deepEqual(closingStock(4, movements, period), { initial: 10, other: -5, received: 0, taken: 5, sold: 1, stock: 4 });
+});
+
+test('lo vendido se separa entre pedidos del vendedor y ventas propias del delivery', () => {
+  const movements: Parameters<typeof soldForOrders>[0] = [
+    { type: 'SALE', quantity: -4, createdAt: second, orderId: 'del-vendedor' },
+    { type: 'SALE', quantity: -3, createdAt: second, orderId: 'propia' },
+    { type: 'SALE_RETURN', quantity: 1, createdAt: second, orderId: 'del-vendedor' },
+    { type: 'SALE', quantity: -9, createdAt: third, orderId: 'del-vendedor' },
+  ];
+  assert.equal(soldForOrders(movements, period, new Set(['del-vendedor'])), 3);
 });
 
 const seller = { id: 'v', name: 'Vendedora', email: 'v@example.invalid' };

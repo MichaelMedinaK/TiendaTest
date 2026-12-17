@@ -7,7 +7,7 @@ import { ORDER_WITH_ITEMS } from './order-include';
 import { ordersOfInventory } from './order-access';
 import { INVENTORY_ROLES } from './permissions';
 import { prisma } from './prisma';
-import { buildSettlement, closingStock } from './report-closing';
+import { buildSettlement, closingStock, soldForOrders } from './report-closing';
 import { buildReportSummary, filterOrdersByPeriod, type ReportPeriod } from './report-summary';
 import type { SalesClosingInput } from './sales-closing-pdf';
 import { requireRole } from './session';
@@ -89,7 +89,7 @@ export async function loadSalesClosing(
         owner: { select: { name: true, email: true } },
         product: { select: { name: true, sku: true, costPrice: true } },
         movements: {
-          select: { type: true, quantity: true, createdAt: true },
+          select: { type: true, quantity: true, createdAt: true, orderId: true },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
       },
@@ -112,6 +112,10 @@ export async function loadSalesClosing(
     countedById.set(entry.inventoryItemId, requireNonNegativeInteger(entry.counted, 'cantidad contada'));
   }
 
+  // Con un vendedor elegido, lo vendido se separa: pedidos del vendedor (alistados del stock del delivery) y lo que el
+  // dueño del inventario vendio por su cuenta.
+  const sellerOrderIds = new Set(ownerId ? allOrders.filter((order) => order.sellerId === ownerId).map((order) => order.id) : []);
+
   // Solo productos con algo que mostrar: stock inicial, movimientos o ventas del periodo, stock al cierre o conteo.
   const stockRows = items
     .filter((item) => !period.to || toStoreDay(item.createdAt) <= period.to)
@@ -121,6 +125,7 @@ export async function loadSalesClosing(
       owner: formatUserLabel(item.owner),
       counted: countedById.get(item.id) ?? null,
       catalogCost: item.product.costPrice,
+      soldForSeller: ownerId ? soldForOrders(item.movements, period, sellerOrderIds) : null,
       ...closingStock(item.stock, item.movements, period),
     }))
     .filter((row) => row.counted !== null || row.initial !== 0 || row.received !== 0 || row.taken !== 0 || row.sold !== 0 || row.stock !== 0);

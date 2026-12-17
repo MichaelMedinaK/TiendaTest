@@ -42,6 +42,25 @@ export function closingStock(current: number, movements: StockMovement[], { from
   return { initial: stock - other + sold, other, received, taken, sold, stock };
 }
 
+/**
+ * Unidades netas vendidas en el periodo que salieron por pedidos de `orderIds` (los del vendedor del reporte). El resto
+ * de lo vendido de ese inventario lo registro su dueño por su cuenta (el delivery).
+ */
+export function soldForOrders(
+  movements: (StockMovement & { orderId?: string | null })[],
+  { from, to }: ReportPeriod,
+  orderIds: ReadonlySet<string>,
+): number {
+  let sold = 0;
+  for (const movement of movements) {
+    if (movement.type !== 'SALE' && movement.type !== 'SALE_RETURN') continue;
+    if (!movement.orderId || !orderIds.has(movement.orderId)) continue;
+    const day = toStoreDay(movement.createdAt);
+    if ((!from || day >= from) && (!to || day <= to)) sold -= movement.quantity;
+  }
+  return sold;
+}
+
 export interface ReportStockRow extends ReturnType<typeof closingStock> {
   name: string;
   sku: string | null;

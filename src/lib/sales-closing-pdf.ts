@@ -18,6 +18,8 @@ export interface ClosingStockRow extends Omit<ReportStockRow, 'price' | 'costPri
   counted: number | null;
   /** Precio real del catalogo (Product.costPrice): con el se valora lo que saco el vendedor. */
   catalogCost: number;
+  /** Del vendido, lo que salio por pedidos del vendedor del reporte; null si el reporte no es de un solo vendedor. */
+  soldForSeller?: number | null;
 }
 
 export interface SalesClosingInput {
@@ -71,28 +73,37 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
   ]);
 
   writer.heading('1. Inventario: con lo que empezo, lo vendido y lo que falta');
+  const split = input.stockRows.some((row) => row.soldForSeller != null && row.soldForSeller !== row.sold);
+  const soldHeaders = split
+    ? [
+        { header: 'Pedidos', width: hasCount ? 48 : 65, align: 'right' as const },
+        { header: 'Propias', width: hasCount ? 50 : 65, align: 'right' as const },
+      ]
+    : [{ header: 'Vendido', width: hasCount ? 48 : 70, align: 'right' as const }];
   writer.table(
     hasCount
       ? [
-          { header: 'Producto', width: 135 },
-          { header: 'Inicial', width: 42, align: 'right' },
-          { header: 'Otros', width: 40, align: 'right' },
-          { header: 'Vendido', width: 48, align: 'right' },
-          { header: 'Sistema', width: 48, align: 'right' },
-          { header: 'Tengo', width: 42, align: 'right' },
-          { header: 'Saco', width: 38, align: 'right' },
-          { header: 'Saco al costo', width: 122, align: 'right' },
+          { header: 'Producto', width: split ? 105 : 135 },
+          { header: 'Inicial', width: split ? 38 : 42, align: 'right' },
+          { header: 'Otros', width: split ? 34 : 40, align: 'right' },
+          ...soldHeaders,
+          { header: 'Sistema', width: split ? 44 : 48, align: 'right' },
+          { header: 'Tengo', width: split ? 38 : 42, align: 'right' },
+          { header: 'Saco', width: split ? 34 : 38, align: 'right' },
+          { header: 'Saco al costo', width: split ? 124 : 122, align: 'right' },
         ]
       : [
-          { header: 'Producto', width: 215 },
-          { header: 'Inicial', width: 60, align: 'right' },
-          { header: 'Otros mov.', width: 80, align: 'right' },
-          { header: 'Vendido', width: 70, align: 'right' },
-          { header: 'Queda', width: 90, align: 'right' },
+          { header: 'Producto', width: split ? 175 : 215 },
+          { header: 'Inicial', width: split ? 50 : 60, align: 'right' },
+          { header: 'Otros mov.', width: split ? 55 : 80, align: 'right' },
+          ...soldHeaders,
+          { header: 'Queda', width: split ? 105 : 90, align: 'right' },
         ],
     input.stockRows.map((row) => {
       const gap = row.counted === null ? 0 : Math.max(row.stock - row.counted, 0);
-      const base = [formatProductLabel(row), String(row.initial), signed(row.other), signed(-row.sold), String(row.stock)];
+      const forSeller = row.soldForSeller ?? row.sold;
+      const sold = split ? [signed(-forSeller), signed(forSeller - row.sold)] : [signed(-row.sold)];
+      const base = [formatProductLabel(row), String(row.initial), signed(row.other), ...sold, String(row.stock)];
 
       return {
         cells: hasCount
@@ -118,6 +129,11 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
         'Queda = inicial + otros movimientos - vendido (ventas netas).',
         'Es el stock con el que empieza el siguiente periodo; un negativo son unidades por reponer.',
       ];
+  if (split) {
+    notes.unshift(
+      'Pedidos = lo que el delivery alisto de su stock para los pedidos del vendedor. Propias = lo que vendio el delivery por su cuenta y quedo registrado.',
+    );
+  }
   notes.forEach((note) => writer.note(note));
   if (hasCount && count.uncountedCount > 0) {
     writer.note(`* Sin contar (${count.uncountedCount}): se toma el stock del sistema y no cuentan como que saco.`);
