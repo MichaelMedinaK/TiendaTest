@@ -38,8 +38,8 @@ export interface InventorySheetResult {
 const isBlank = (value: unknown) => value === null || value === undefined || (typeof value === 'string' && !value.trim());
 
 /**
- * Edicion masiva del inventario de un usuario (estilo planilla): cada usuario edita solo el suyo; el administrador no
- * edita inventarios. Todo se guarda en una unica
+ * Edicion masiva del inventario de un usuario (estilo planilla): cada usuario edita el suyo y el administrador, el de
+ * cualquier usuario (es la unica escritura que tiene sobre inventarios ajenos). Todo se guarda en una unica
  * transaccion; si algo falla no se aplica nada. El stock cambia como entrada o salida con la descripcion indicada, para
  * que el historial siga siendo la unica fuente de cambios de stock.
  */
@@ -51,7 +51,10 @@ export async function updateInventorySheet(
   return executeAction('products.updateInventorySheet', async (trace) => {
     const session = await requireRole(...INVENTORY_ROLES);
     trace.setBusinessId(ownerId);
-    assertOwnsInventory(session, ownerId);
+    // El administrador puede editar la planilla de cualquier inventario; los demas, solo la suya.
+    if (session.role !== 'ADMIN') {
+      assertOwnsInventory(session, ownerId);
+    }
 
     if (!Array.isArray(changes) || changes.length === 0) {
       throw new ValidationError('No hay cambios para guardar');

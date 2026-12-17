@@ -24,7 +24,7 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
   }
 
   // Un tendero ve su inventario y el de sus revendedores (solo lectura); el administrador, el de tenderos y
-  // revendedores, siempre en solo lectura: no tiene stock propio.
+  // revendedores: solo lectura salvo la planilla "Cambiar todo el inventario", que si puede usar.
   const isAdmin = session.role === 'ADMIN';
   const ownersResult = await getViewableInventoryOwners();
 
@@ -84,7 +84,7 @@ export default async function InventoryPage({ searchParams }: { searchParams?: P
       <InventoryView
         ownerId={ownerId}
         products={productsResult.data}
-        canEditAll={!isReadOnly}
+        canEditAll={!isReadOnly || isAdmin}
         // El costo de un revendedor lo fija su tendero (o el admin), nunca el propio revendedor.
         isResellerInventory={isAdmin && owner?.role === 'RESELLER'}
         readOnly={isReadOnly}
