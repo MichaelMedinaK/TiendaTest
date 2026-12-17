@@ -76,21 +76,20 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
   const split = input.stockRows.some((row) => row.soldForSeller != null && row.soldForSeller !== row.sold);
   const soldHeaders = split
     ? [
-        { header: 'Pedidos', width: hasCount ? 48 : 65, align: 'right' as const },
-        { header: 'Propias', width: hasCount ? 50 : 65, align: 'right' as const },
+        { header: 'Pedidos', width: hasCount ? 52 : 65, align: 'right' as const },
+        { header: 'Propias', width: hasCount ? 52 : 65, align: 'right' as const },
       ]
-    : [{ header: 'Vendido', width: hasCount ? 48 : 70, align: 'right' as const }];
+    : [{ header: 'Vendido', width: hasCount ? 55 : 70, align: 'right' as const }];
   writer.table(
     hasCount
       ? [
-          { header: 'Producto', width: split ? 105 : 135 },
-          { header: 'Inicial', width: split ? 38 : 42, align: 'right' },
-          { header: 'Otros', width: split ? 34 : 40, align: 'right' },
+          { header: 'Producto', width: split ? 115 : 150 },
+          { header: 'Inicial', width: split ? 42 : 48, align: 'right' },
+          { header: 'Otros', width: split ? 38 : 46, align: 'right' },
           ...soldHeaders,
-          { header: 'Sistema', width: split ? 44 : 48, align: 'right' },
-          { header: 'Tengo', width: split ? 38 : 42, align: 'right' },
-          { header: 'Saco', width: split ? 34 : 38, align: 'right' },
-          { header: 'Saco al costo', width: split ? 124 : 122, align: 'right' },
+          { header: 'Tengo', width: split ? 42 : 48, align: 'right' },
+          { header: 'Saco', width: split ? 38 : 44, align: 'right' },
+          { header: 'Saco al costo', width: split ? 136 : 124, align: 'right' },
         ]
       : [
           { header: 'Producto', width: split ? 175 : 215 },
@@ -103,7 +102,7 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
       const gap = row.counted === null ? 0 : Math.max(row.stock - row.counted, 0);
       const forSeller = row.soldForSeller ?? row.sold;
       const sold = split ? [signed(-forSeller), signed(forSeller - row.sold)] : [signed(-row.sold)];
-      const base = [formatProductLabel(row), String(row.initial), signed(row.other), ...sold, String(row.stock)];
+      const base = [formatProductLabel(row), String(row.initial), signed(row.other), ...sold];
 
       return {
         cells: hasCount
@@ -113,7 +112,7 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
               gap > 0 ? String(gap) : '-',
               gap > 0 ? `${gap} x ${formatCurrency(row.catalogCost)} = ${formatCurrency(gap * row.catalogCost)}` : '-',
             ]
-          : base,
+          : [...base, String(row.stock)],
         details: input.showSellers ? [`Inventario: ${row.owner}`] : [],
       };
     }),
@@ -121,8 +120,8 @@ export async function buildSalesClosingPdf(input: SalesClosingInput): Promise<Ui
   );
   const notes = hasCount
     ? [
-        'Sistema = inicial + otros movimientos - vendido (ventas netas). Tengo es lo que se conto.',
-        'Saco = Sistema - Tengo: lo que debio sacar el vendedor, al precio real del catalogo (no al de venta).',
+        'Inicial = stock con el que empezo la semana. Tengo es lo que se conto.',
+        'Saco = Inicial + otros movimientos - vendido - Tengo: lo que debio sacar el vendedor, al precio real del catalogo (no al de venta).',
         'Tengo es el stock con el que empieza el siguiente periodo.',
       ]
     : [

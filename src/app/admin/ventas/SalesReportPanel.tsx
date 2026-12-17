@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useState, useTransition } from 'react';
 
 import { type InventoryOwner } from '@/actions/products';
 import { generateSalesClosingPdf, getReportCountProducts, getReportInventories } from '@/actions/reports';
+import { type NewWeekEntry, startNewWeek } from '@/actions/new-week';
 import { type ClosingCountEntry } from '@/lib/load-sales-closing';
 import { useFeedback } from '@/components/ui/FeedbackProvider';
 import { CARD_CLASS, INPUT_CLASS, LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '@/components/ui/styles';
@@ -59,6 +60,9 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
   const [counts, setCounts] = useState<Record<string, string>>({});
   const [inventories, setInventories] = useState<ReportInventory[]>([]);
   const [inventoryId, setInventoryId] = useState('');
+  const [isLoadingWeek, startLoadingWeek] = useTransition();
+  const [weekProducts, setWeekProducts] = useState<CountProduct[] | null>(null);
+  const [weekValues, setWeekValues] = useState<Record<string, string>>({});
 
   // Con un solo vendedor posible (un tendero) o uno elegido el reporte es de un inventario; con "Todos" no.
   const reportSellerId = sellerId || (sellers.length === 1 ? sellers[0].id : '');
@@ -103,6 +107,70 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
 
       setCountProducts(result.data);
       setCounts({});
+    });
+  };
+
+  const handleLoadWeek = () => {
+    startLoadingWeek(async () => {
+      const results = await Promise.all(inventories.map((inventory) => getReportCountProducts(inventory.id)));
+      const failed = results.find((result) => !result.success);
+
+      if (failed && !failed.success) {
+        toast.error(failed.error);
+        return;
+      }
+
+      const products = results.flatMap((result) => (result.success ? result.data : []));
+      setWeekProducts(products);
+      // Se precarga lo que quedo: lo contado en el reporte o, si no se conto, el stock del sistema.
+      setWeekValues(
+        Object.fromEntries(
+          products.map((product) => [
+            product.inventoryItemId,
+            (counts[product.inventoryItemId] ?? '').trim() || String(Math.max(product.stock, 0)),
+          ]),
+        ),
+      );
+    });
+  };
+
+  const handleStartWeek = async () => {
+    const entries: NewWeekEntry[] = [];
+
+    for (const product of weekProducts ?? []) {
+      const stock = Number((weekValues[product.inventoryItemId] ?? '').trim());
+
+      if (!Number.isInteger(stock) || stock < 0) {
+        toast.error(`El stock de "${product.name}" debe ser un entero de 0 o mas`);
+        return;
+      }
+
+      entries.push({ inventoryItemId: product.inventoryItemId, stock });
+    }
+
+    const confirmed = await toast.confirm({
+      title: 'Iniciar nueva semana',
+      message:
+        'Se eliminan TODAS las ventas (con sus cobros) y el historial de movimientos de este vendedor y sus revendedores, y el stock de arriba queda como stock inicial. No se puede deshacer. Descarga el reporte antes.',
+      confirmLabel: 'Iniciar nueva semana',
+    });
+
+    if (!confirmed) {
+      return;
+    }
+
+    startTransition(async () => {
+      const result = await startNewWeek(reportSellerId, entries);
+
+      if (!result.success) {
+        toast.error(result.error);
+        return;
+      }
+
+      setWeekProducts(null);
+      setWeekValues({});
+      resetCount();
+      toast.success(`Nueva semana iniciada: ${result.data.deletedOrders} ventas eliminadas`);
     });
   };
 
@@ -306,6 +374,67 @@ export function SalesReportPanel({ sellers, includeAll = true, initialRange, onC
               <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={resetCount}>
                 Quitar conteo
               </button>
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+          <p className="text-sm font-semibold text-slate-900">Iniciar nueva semana</p>
+          <p className="text-xs text-slate-600">
+            Cuando ya tengas el reporte, empieza de cero: aparece el stock que quedo (lo que contaste arriba o, si no
+            contaste, el del sistema). Corrige lo que haga falta y confirma: se borran las ventas y los movimientos
+            anteriores y ese stock pasa a ser el stock inicial de la nueva semana.
+          </p>
+          {!reportSellerId ? (
+            <p className="text-xs text-slate-500">Elige un vendedor para iniciar su nueva semana.</p>
+          ) : !weekProducts ? (
+            <button type="button" className={SECONDARY_BUTTON_CLASS} disabled={isLoadingWeek} onClick={handleLoadWeek}>
+              {isLoadingWeek ? 'Cargando...' : 'Iniciar nueva semana'}
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <div className="max-h-72 overflow-y-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+                <table className="w-full table-fixed border-collapse text-sm">
+                  <thead className="sticky top-0 bg-zinc-50 text-[11px] uppercase tracking-wider text-zinc-500 dark:bg-zinc-900">
+                    <tr>
+                      <th className="px-2 py-1.5 text-left font-medium">Producto</th>
+                      <th className="w-16 px-2 py-1.5 text-right font-medium">Sistema</th>
+                      <th className="w-24 px-2 py-1.5 text-right font-medium">Empieza con</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {weekProducts.map((product) => (
+                      <tr key={product.inventoryItemId} className="border-t border-zinc-200 dark:border-zinc-800">
+                        <td className="break-words px-2 py-1.5 text-slate-900">
+                          {formatProductLabel(product)}
+                          <span className="block text-[11px] text-slate-500">{product.owner}</span>
+                        </td>
+                        <td className="px-2 py-1.5 text-right tabular-nums text-slate-600">{product.stock}</td>
+                        <td className="px-2 py-1">
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            step={1}
+                            aria-label={`Stock inicial de ${product.name}`}
+                            value={weekValues[product.inventoryItemId] ?? ''}
+                            onChange={(event) => setWeekValues((current) => ({ ...current, [product.inventoryItemId]: event.target.value }))}
+                            className={`${INPUT_CLASS} text-right tabular-nums`}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={PRIMARY_BUTTON_CLASS} onClick={handleStartWeek}>
+                  {isPending ? 'Guardando...' : 'Confirmar y empezar nueva semana'}
+                </button>
+                <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setWeekProducts(null)}>
+                  Cancelar
+                </button>
+              </div>
             </div>
           )}
         </div>
