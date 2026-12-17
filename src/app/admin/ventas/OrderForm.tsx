@@ -112,7 +112,8 @@ export function OrderForm({ products, shippingRate, order, sellers = [], current
   const isEditing = Boolean(order);
   // La venta usa solo el inventario del vendedor asignado o, si la despacha un revendedor, el de ese revendedor.
   const [sellerId, setSellerId] = useState(order?.sellerId ?? currentUserId ?? '');
-  const [stockOwnerId, setStockOwnerId] = useState(order?.stockOwnerId ?? '');
+  // Una venta nueva de un tendero con delivery sale por defecto de su inventario (el primero si tiene varios).
+  const [stockOwnerId, setStockOwnerId] = useState(order ? (order.stockOwnerId ?? '') : (resellers[0]?.id ?? ''));
   const inventoryOwnerId = stockOwnerId || sellerId;
   // Lista de productos propia del formulario: se recarga desde el servidor sin tocar lo que ya se escribio en la venta.
   const [catalogProducts, setCatalogProducts] = useState(products);
