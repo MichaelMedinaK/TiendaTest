@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { LogoutButton } from '@/components/LogoutButton';
 import { MobileMenu } from '@/components/MobileMenu';
 import { QuickAddButton } from '@/components/QuickAddButton';
+import { ResizableSidebar } from '@/components/ResizableSidebar';
 import { SidebarNavigation } from '@/components/SidebarNavigation';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { LOGIN_ROUTE } from '@/lib/constants';
@@ -30,7 +31,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         homeHref={homeHref}
       />
 
-      <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-zinc-200 bg-white p-4 md:flex dark:border-zinc-800 dark:bg-zinc-900/50 print:hidden">
+      <ResizableSidebar>
         <div>
           <Link
             href={homeHref}
@@ -51,10 +52,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <ThemeToggle variant="sidebar" />
           <LogoutButton />
         </div>
-      </aside>
+      </ResizableSidebar>
 
       <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 sm:pb-24">
-        <div className="mx-auto max-w-6xl">{children}</div>
+        <div className="mx-auto max-w-[96rem]">{children}</div>
       </main>
 
       <QuickAddButton role={session.role} />

@@ -35,7 +35,7 @@ import type { ShippingRate } from '@/lib/shipping';
 
 import { DeleteSalesByDateDialog } from './DeleteSalesByDateDialog';
 import { OrderForm } from './OrderForm';
-import { PeriodSummary } from './PeriodSummary';
+import { PeriodControls, PeriodKpis } from './PeriodSummary';
 import { SalesReportPanel } from './SalesReportPanel';
 
 const DELIVERY_STATUS_OPTIONS = toSelectOptions(DELIVERY_STATUS_LABELS);
@@ -88,9 +88,11 @@ const SHEET_ROW_DIVIDERS = 'divide-x divide-zinc-200/70 dark:divide-zinc-800/50'
 const SHEET_ROW_BORDER = 'border-zinc-200 dark:border-zinc-800/80';
 const HEAD_CELL_CLASS =
   'px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400';
-const CELL_CLASS = 'px-3 py-2.5 align-top';
+const CELL_CLASS = 'px-3 py-2.5 align-top text-xs';
 const FILTER_CONTROL_CLASS =
-  'h-9 rounded-lg border border-zinc-300 bg-white px-3 text-sm text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
+  'h-9 rounded-lg border border-zinc-300 bg-white px-3 text-xs text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100';
+const TOOLBAR_BUTTON_CLASS =
+  'inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-zinc-300 bg-white px-3 text-xs font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800';
 const ICON_BUTTON_CLASS =
   'inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 transition disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400';
 
@@ -143,6 +145,9 @@ export function OrdersTable({
   showSeller = false,
   canBulkDelete = false,
   readOnly = false,
+  heading,
+  headerAction,
+  afterHeading,
 }: {
   orders: OrderWithItems[];
   products: InventoryProduct[];
@@ -162,6 +167,12 @@ export function OrdersTable({
   canBulkDelete?: boolean;
   /** Solo consultar: sin editar ni eliminar ventas una por una (el administrador). */
   readOnly?: boolean;
+  /** Titulo de la vista: queda a la izquierda, en la misma fila que el selector de periodo. */
+  heading?: React.ReactNode;
+  /** Accion principal de la cabecera (p. ej. "Nueva venta"), junto al selector de periodo. */
+  headerAction?: React.ReactNode;
+  /** Contenido bajo la cabecera (p. ej. el formulario de nueva venta). */
+  afterHeading?: React.ReactNode;
 }) {
   const router = useRouter();
   const feedback = useFeedback();
@@ -188,7 +199,16 @@ export function OrdersTable({
   };
 
   if (orders.length === 0) {
-    return <div className={`${CARD_CLASS} text-sm ${MUTED_TEXT}`}>Aun no se han registrado ventas.</div>;
+    return (
+      <div className="space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">{heading}</div>
+          {headerAction}
+        </header>
+        {afterHeading}
+        <div className={`${CARD_CLASS} text-sm ${MUTED_TEXT}`}>Aun no se han registrado ventas.</div>
+      </div>
+    );
   }
 
   const normalizedSearch = normalizeText(searchText.trim());
@@ -260,32 +280,43 @@ export function OrdersTable({
   };
 
   return (
-    <div className="space-y-3">
-      <PeriodSummary
-        period={dateRange ? null : summaryPeriod}
-        onPeriodChange={handlePeriodChange}
-        dateFrom={dateFrom}
-        dateTo={dateTo}
-        onDateRangeChange={handleDateRangeChange}
+    <div className="space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">{heading}</div>
+        <div className="flex flex-wrap items-center gap-3">
+          <PeriodControls
+            period={dateRange ? null : summaryPeriod}
+            onPeriodChange={handlePeriodChange}
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onDateRangeChange={handleDateRangeChange}
+          />
+          {headerAction}
+        </div>
+      </header>
+
+      {afterHeading}
+
+      <PeriodKpis
         summary={buildPeriodSummary(summaryOrders, dateRange ?? getPeriodRange(summaryPeriod))}
         isFiltered={isFiltered}
       />
 
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input
-            type="search"
-            aria-label="Buscar ventas"
-            placeholder="Buscar por direccion, cliente o producto..."
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-            className={`${FILTER_CONTROL_CLASS} w-full pl-9 placeholder:text-zinc-400 dark:placeholder:text-zinc-500`}
-          />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <div className="relative min-w-[240px] max-w-sm flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+            <input
+              type="search"
+              aria-label="Buscar ventas"
+              placeholder="Buscar dirección, cliente o producto..."
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              className={`${FILTER_CONTROL_CLASS} w-full pl-9 placeholder:text-zinc-400 dark:placeholder:text-zinc-500`}
+            />
+          </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <label className={`flex items-center gap-2 text-xs ${MUTED_TEXT}`}>
+          <label className={`flex items-center gap-1.5 text-xs ${MUTED_TEXT}`}>
             Pago
             <select
               className={FILTER_CONTROL_CLASS}
@@ -300,7 +331,7 @@ export function OrdersTable({
             </select>
           </label>
 
-          <label className={`flex items-center gap-2 text-xs ${MUTED_TEXT}`}>
+          <label className={`flex items-center gap-1.5 text-xs ${MUTED_TEXT}`}>
             Envio
             <select
               className={FILTER_CONTROL_CLASS}
@@ -315,25 +346,27 @@ export function OrdersTable({
             </select>
           </label>
 
-          <p className={`text-xs tabular-nums ${MUTED_TEXT}`}>
+          <p className={`whitespace-nowrap text-xs tabular-nums ${MUTED_TEXT}`}>
             {visibleOrders.length} de {orders.length}
           </p>
+        </div>
 
+        <div className="flex flex-wrap items-center gap-2">
           <ExportOrdersButton orders={visibleOrders} includeSeller={showSeller} range={dateRange} />
           <button
             type="button"
             aria-expanded={isReportOpen}
             title="Reporte en PDF por fechas: efectivo, deliverys, total a entregar, productos y pedidos"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            className={TOOLBAR_BUTTON_CLASS}
             onClick={() => setIsReportOpen((open) => !open)}
           >
-            <FileText className="h-4 w-4" />
-            Reporte PDF
+            <FileText className="h-3.5 w-3.5" />
+            PDF
           </button>
           {canBulkDelete && (
             <button type="button" aria-haspopup="dialog" disabled={isDeleting} onClick={() => setIsDeleteDialogOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-500/40 px-3 text-sm font-medium text-rose-700 hover:bg-rose-500/10 disabled:opacity-50 dark:text-rose-300">
-              <Trash2 className="h-4 w-4" /> Borrar ventas por fecha
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-red-500/30 px-3 text-xs font-medium text-red-600 transition hover:bg-red-500/10 disabled:opacity-50 dark:text-red-400">
+              <Trash2 className="h-3.5 w-3.5" /> Borrar por fecha
             </button>
           )}
         </div>
@@ -385,7 +418,7 @@ export function OrdersTable({
       )}
 
       <div className={`overflow-x-auto rounded-xl border bg-white dark:bg-zinc-900/40 ${SHEET_ROW_BORDER}`}>
-        <table className="w-full min-w-[60rem] border-collapse text-sm">
+        <table className="w-full min-w-[54rem] border-collapse text-xs">
           <thead className={`border-b bg-zinc-50 dark:bg-zinc-900/80 ${SHEET_ROW_BORDER}`}>
             <tr className={SHEET_ROW_DIVIDERS}>
               {canBulkDelete && (
@@ -453,15 +486,15 @@ export function OrdersTable({
                       />
                     </td>
                   )}
-                  <td className={`${CELL_CLASS} min-w-[18rem] max-w-md`}>
+                  <td className={`${CELL_CLASS} min-w-[14rem] max-w-md`}>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span
-                        className={`text-sm tabular-nums ${order.address ? `font-medium ${MUTED_TEXT}` : `font-medium ${STRONG_TEXT}`}`}
+                        className={`text-xs tabular-nums ${order.address ? `font-medium ${MUTED_TEXT}` : `font-medium ${STRONG_TEXT}`}`}
                       >
                         {order.reference}
                       </span>
                       {order.address && (
-                        <span className={`text-sm font-medium ${STRONG_TEXT}`}>{order.address}</span>
+                        <span className={`text-xs font-medium ${STRONG_TEXT}`}>{order.address}</span>
                       )}
                       {schedule && (
                         <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-zinc-200 bg-zinc-100 px-1.5 py-px text-[11px] font-medium tabular-nums text-zinc-700 dark:border-zinc-700/80 dark:bg-zinc-800/80 dark:text-zinc-200">
@@ -485,13 +518,13 @@ export function OrdersTable({
                     <p className={`text-xs ${MUTED_TEXT}`}>{createdTime}</p>
                   </td>
 
-                  <td className={`${CELL_CLASS} min-w-[12rem]`}>
+                  <td className={`${CELL_CLASS} min-w-[11rem]`}>
                     {order.items.length === 0 ? (
                       <p className="text-xs text-zinc-500">— Sin productos</p>
                     ) : (
                       <ul className="space-y-0.5">
                         {order.items.map((item) => (
-                          <li key={item.id} className="text-[13px] leading-5 text-zinc-700 dark:text-zinc-200">
+                          <li key={item.id} className="text-xs leading-5 text-zinc-700 dark:text-zinc-200">
                             <span className={`font-semibold tabular-nums ${STRONG_TEXT}`}>{item.quantity}x</span>{' '}
                             {formatProductLabel(item.product)}
                             <span className={`ml-1.5 text-xs tabular-nums ${MUTED_TEXT}`}>
@@ -624,12 +657,12 @@ function ExportOrdersButton({
     <button
       type="button"
       title="Descarga las ventas filtradas en un archivo de Excel"
-      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+      className={TOOLBAR_BUTTON_CLASS}
       disabled={isExporting || orders.length === 0}
       onClick={handleExport}
     >
-      <FileSpreadsheet className="h-4 w-4" />
-      {isExporting ? 'Generando...' : 'Descargar Excel'}
+      <FileSpreadsheet className="h-3.5 w-3.5" />
+      {isExporting ? 'Generando...' : 'Excel'}
     </button>
   );
 }

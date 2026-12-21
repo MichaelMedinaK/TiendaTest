@@ -40,43 +40,40 @@ export default async function SalesPage() {
   const resellers = session.role === 'STAFF' ? viewableResult.data.filter((owner) => owner.id !== session.userId) : [];
 
   return (
-    <section className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-white">Ventas</h1>
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            {isReadOnly ? 'Consulta las ventas de todos los tenderos' : 'Registra, edita y elimina ventas del stock disponible'}
-          </p>
-        </div>
-        {!isReadOnly && <NewSaleButton />}
-      </header>
-
-      {!isReadOnly && (
-        <NewSalePanel
-          products={productsResult.data}
-          shippingRate={shippingRate}
-          sellers={ownersResult.data}
-          resellers={resellers}
-          currentUserId={session.userId}
-        />
-      )}
-
-      <div className="space-y-3">
-        <h2 className="text-lg font-semibold text-zinc-900 dark:text-white">Historial de ventas</h2>
-        <OrdersTable
-          orders={ordersResult.data}
-          products={productsResult.data}
-          sellers={ownersResult.data}
-          reportSellers={viewableResult.data}
-          reportIncludeAll={session.role === 'ADMIN'}
-          resellers={resellers}
-          currentUserId={session.userId}
-          shippingRate={shippingRate}
-          showSeller={session.role === 'ADMIN'}
-          canBulkDelete={session.role === 'ADMIN'}
-          readOnly={isReadOnly}
-        />
-      </div>
+    <section>
+      <OrdersTable
+        heading={
+          <>
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-white">Ventas</h1>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              {isReadOnly ? 'Consulta las ventas de todos los tenderos' : 'Registra, edita y elimina ventas del stock disponible'}
+            </p>
+          </>
+        }
+        headerAction={!isReadOnly ? <NewSaleButton /> : undefined}
+        afterHeading={
+          !isReadOnly ? (
+            <NewSalePanel
+              products={productsResult.data}
+              shippingRate={shippingRate}
+              sellers={ownersResult.data}
+              resellers={resellers}
+              currentUserId={session.userId}
+            />
+          ) : undefined
+        }
+        orders={ordersResult.data}
+        products={productsResult.data}
+        sellers={ownersResult.data}
+        reportSellers={viewableResult.data}
+        reportIncludeAll={session.role === 'ADMIN'}
+        resellers={resellers}
+        currentUserId={session.userId}
+        shippingRate={shippingRate}
+        showSeller={session.role === 'ADMIN'}
+        canBulkDelete={session.role === 'ADMIN'}
+        readOnly={isReadOnly}
+      />
     </section>
   );
 }
