@@ -87,8 +87,8 @@ const STRONG_TEXT = 'text-zinc-900 dark:text-white';
 const SHEET_ROW_DIVIDERS = 'divide-x divide-zinc-200/70 dark:divide-zinc-800/50';
 const SHEET_ROW_BORDER = 'border-zinc-200 dark:border-zinc-800/80';
 const HEAD_CELL_CLASS =
-  'px-3 py-2 text-left text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400';
-const CELL_CLASS = 'px-3 py-2.5 align-top text-xs';
+  'px-2.5 py-2 text-left text-[11px] font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400';
+const CELL_CLASS = 'px-2.5 py-2.5 align-top text-xs';
 const FILTER_CONTROL_CLASS =
   'h-9 rounded-lg border border-zinc-300 bg-white px-3 text-xs text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100';
 const TOOLBAR_BUTTON_CLASS =
@@ -97,7 +97,7 @@ const ICON_BUTTON_CLASS =
   'inline-flex h-7 w-7 items-center justify-center rounded-md text-zinc-500 transition disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400';
 
 const getDeliverySelectClassName = (status: DeliveryStatus) =>
-  `h-7 w-full min-w-[7.5rem] rounded-md border px-2 text-xs font-medium outline-none transition focus:ring-2 focus:ring-indigo-500/30 disabled:opacity-60 ${DELIVERY_SELECT_TONES[status]}`;
+  `h-7 w-full min-w-[6.5rem] rounded-md border px-2 text-xs font-medium outline-none transition focus:ring-2 focus:ring-indigo-500/30 disabled:opacity-60 ${DELIVERY_SELECT_TONES[status]}`;
 
 interface MetaPart {
   key: string;
@@ -303,8 +303,8 @@ export function OrdersTable({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <div className="relative min-w-[240px] max-w-sm flex-1">
+        <div className="flex min-w-0 flex-1 basis-[34rem] flex-wrap items-center gap-2 sm:flex-nowrap">
+          <div className="relative min-w-[200px] max-w-sm flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               type="search"
@@ -486,7 +486,7 @@ export function OrdersTable({
                       />
                     </td>
                   )}
-                  <td className={`${CELL_CLASS} min-w-[14rem] max-w-md`}>
+                  <td className={`${CELL_CLASS} min-w-[13rem] max-w-[18rem]`}>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span
                         className={`text-xs tabular-nums ${order.address ? `font-medium ${MUTED_TEXT}` : `font-medium ${STRONG_TEXT}`}`}
@@ -536,8 +536,8 @@ export function OrdersTable({
                     )}
                   </td>
 
-                  <td className={`${CELL_CLASS} whitespace-nowrap`}>
-                    <div className="flex items-center gap-2">
+                  <td className={CELL_CLASS}>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span
                         className={`inline-flex rounded-full border px-2 py-px text-[11px] font-medium ${paymentBadge.className}`}
                       >
